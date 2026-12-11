@@ -41,6 +41,7 @@ import { FORMULAS, FORMULA_MAP } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
 import { ATLAS_LAYOUT } from "@/lib/layout";
 import { selectClosestHandles } from "@/lib/edge-routing";
+import { pickRandomFormulaSet } from "@/lib/random-problem";
 import {
   loadLocalHistory,
   loadLocalSettings,
@@ -123,7 +124,10 @@ function AtlasWorkspace() {
   );
   const [stage1Eval, setStage1Eval] = useState<Stage1Evaluation | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
-  const [generating, setGenerating] = useState(false);
+  const [generatingMode, setGeneratingMode] = useState<
+    null | "forward" | "reverse" | "random"
+  >(null);
+  const generating = generatingMode !== null;
   const [evaluatingStage1, setEvaluatingStage1] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
@@ -294,9 +298,11 @@ function AtlasWorkspace() {
     setSearchQuery("");
   };
 
-  const handleGenerateProblem = async (mode: "forward" | "reverse") => {
+  const handleGenerateProblem = async (
+    mode: "forward" | "reverse" | "random"
+  ) => {
     setErrorToast(null);
-    setGenerating(true);
+    setGeneratingMode(mode);
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -308,12 +314,19 @@ function AtlasWorkspace() {
         headers["x-openrouter-model"] = settings.model;
       }
 
+      const formulaIds =
+        mode === "random"
+          ? pickRandomFormulaSet()
+          : mode === "forward"
+            ? selectedIds
+            : [];
+
       const res = await fetch("/api/ai/generate-problem", {
         method: "POST",
         headers,
         body: JSON.stringify({
-          mode,
-          selectedFormulaIds: mode === "forward" ? selectedIds : [],
+          mode: mode === "reverse" ? "reverse" : "forward",
+          selectedFormulaIds: formulaIds,
           difficulty: "inżynierski",
         }),
       });
@@ -336,7 +349,11 @@ function AtlasWorkspace() {
         })
       );
 
-      if (mode === "forward") {
+      if (mode === "random") {
+        setSelectedIds(formulaIds);
+        setFocusedId(null);
+        setScreen("modeling");
+      } else if (mode === "forward") {
         // In Forward mode, user already chose formulas; take them straight to Modeling Lab or keep on map
         setScreen("modeling");
       } else {
@@ -352,7 +369,7 @@ function AtlasWorkspace() {
         setSettingsOpen(true);
       }
     } finally {
-      setGenerating(false);
+      setGeneratingMode(null);
     }
   };
 
@@ -499,13 +516,13 @@ function AtlasWorkspace() {
                 disabled={generating}
                 className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-2.5 sm:px-3"
               >
-                {generating ? (
+                {generatingMode === "forward" ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <Sparkles className="size-4" />
                 )}
                 <span>
-                  {generating
+                  {generatingMode === "forward"
                     ? "Generuję..."
                     : `Zadanie (${selectedIds.length})`}
                 </span>
@@ -535,7 +552,22 @@ function AtlasWorkspace() {
               title="Generuj nowe zadanie"
               aria-label="Generuj nowe zadanie"
             >
-              {generating ? (
+              {generatingMode === "reverse" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Gamepad2 className="size-4" />
+              )}
+            </Button>
+
+            <Button
+              size="icon"
+              onClick={() => handleGenerateProblem("random")}
+              disabled={generating}
+              className="bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
+              title="Losowe zadanie z losowymi wzorami"
+              aria-label="Losowe zadanie z losowymi wzorami"
+            >
+              {generatingMode === "random" ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
                 <Gamepad2 className="size-4" />

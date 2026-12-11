@@ -12,6 +12,7 @@ import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
 import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import { selectClosestHandles } from "@/lib/edge-routing";
+import { pickRandomFormulaSet } from "@/lib/random-problem";
 import type { UnitFamily } from "@/types/physics";
 
 describe("Physics Formula Catalog & Algebraic Consistency", () => {
@@ -361,5 +362,33 @@ describe("Nearest-Side Edge Routing", () => {
     });
     expect(["source-left", "source-bottom"]).toContain(diag.sourceHandle);
     expect(["target-right", "target-top"]).toContain(diag.targetHandle);
+  });
+});
+
+describe("Random Formula Set Sampler", () => {
+  it("picks 2 or 3 unique valid connected formulas across domains", () => {
+    const validIds = new Set(FORMULAS.map((f) => f.id));
+    const seenDomains = new Set<string>();
+
+    let state = 1337;
+    const rng = () => {
+      state = (state * 1664525 + 1013904223) % 4294967296;
+      return state / 4294967296;
+    };
+
+    for (let i = 0; i < 100; i++) {
+      const picked = pickRandomFormulaSet(undefined, rng);
+      expect(picked.length).toBeGreaterThanOrEqual(2);
+      expect(picked.length).toBeLessThanOrEqual(3);
+      expect(new Set(picked).size).toBe(picked.length);
+      for (const id of picked) {
+        expect(validIds.has(id)).toBe(true);
+        const f = FORMULAS.find((item) => item.id === id)!;
+        seenDomains.add(f.domainId);
+      }
+    }
+
+    expect(seenDomains.size).toBeGreaterThanOrEqual(6);
+    expect(pickRandomFormulaSet(3, rng).length).toBe(3);
   });
 });
