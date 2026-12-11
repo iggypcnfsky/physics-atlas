@@ -7,7 +7,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -120,12 +119,6 @@ export function HistorySheet({
               />
             </Button>
           </div>
-          <SheetDescription>
-            Źródło:{" "}
-            {remote?.source === "postgres"
-              ? "Postgres na Railway + pamięć lokalna"
-              : "pamięć lokalna przeglądarki"}
-          </SheetDescription>
         </SheetHeader>
 
         <ScrollArea className="flex-1 p-5">

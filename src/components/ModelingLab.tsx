@@ -17,6 +17,8 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  Dices,
+  Gamepad2,
   Layers,
   Lightbulb,
   ListOrdered,
@@ -141,6 +143,10 @@ interface ModelingLabProps {
   model: string;
   onBackToMap: () => void;
   onSaveAttempt: (evalResult: Stage2Evaluation) => void;
+  onGenerateNewProblem?: () => void;
+  generatingNewProblem?: boolean;
+  generateError?: string | null;
+  onDismissGenerateError?: () => void;
 }
 
 export function ModelingLab({
@@ -152,6 +158,10 @@ export function ModelingLab({
   model,
   onBackToMap,
   onSaveAttempt,
+  onGenerateNewProblem,
+  generatingNewProblem = false,
+  generateError = null,
+  onDismissGenerateError,
 }: ModelingLabProps) {
   const rfInstanceRef = useRef<ReactFlowInstance<
     ModelingFlowNode,
@@ -853,16 +863,56 @@ export function ModelingLab({
             Stół
           </button>
         </div>
+        {onGenerateNewProblem ? (
+          <Button
+            size="icon"
+            onClick={onGenerateNewProblem}
+            disabled={generatingNewProblem}
+            className={
+              startEmpty
+                ? "bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
+                : "bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+            }
+            title="Nowe zadanie"
+            aria-label="Nowe zadanie"
+          >
+            {generatingNewProblem ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : startEmpty ? (
+              <Dices className="size-4" />
+            ) : (
+              <Gamepad2 className="size-4" />
+            )}
+          </Button>
+        ) : (
+          <div className="w-9 shrink-0" />
+        )}
       </div>
+
+      {generateError && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-[16px]">
+          <span>{generateError}</span>
+          {onDismissGenerateError && (
+            <button
+              type="button"
+              onClick={onDismissGenerateError}
+              className="cursor-pointer text-[#666664] hover:text-[#111111]"
+              aria-label="Zamknij komunikat"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Left Monochrome Problem & Verification Sidebar */}
       <aside
         className={[
-          "z-20 w-full md:w-[390px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex-col flex-1 md:flex-initial md:h-full",
+          "z-20 w-full md:w-[430px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex-col flex-1 md:flex-initial md:h-full",
           mobileTab === "problem" ? "flex" : "hidden md:flex",
         ].join(" ")}
       >
-        <div className="hidden md:flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
+        <div className="hidden md:flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-6 py-4">
           <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
             <ArrowLeft className="size-4" />
             <span>Wróć na mapę</span>
@@ -870,19 +920,19 @@ export function ModelingLab({
           <span className="font-semibold text-[16px]">Stół modelowania</span>
         </div>
 
-        <ScrollArea className="flex-1 p-4">
-          <div className="space-y-4 text-[16px]">
-            <div>
+        <ScrollArea className="flex-1 px-6 py-6">
+          <div className="space-y-7 pb-6 text-[16px]">
+            <div className="space-y-3">
               <div className="font-semibold text-[#111111]">
                 {problem.title}
               </div>
-              <p className="mt-1.5 text-[#111111]/85 leading-relaxed">
+              <p className="text-[#111111]/85 leading-[1.75]">
                 {problem.statement}
               </p>
             </div>
 
             {problem.givenValues.length > 0 && (
-              <div className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3 space-y-1.5">
+              <div className="rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-5 space-y-3">
                 <div className="font-semibold text-[#111111]">Dane z treści:</div>
                 {problem.givenValues.map((gv, i) => (
                   <div key={i} className="flex items-center justify-between gap-2">
@@ -894,7 +944,7 @@ export function ModelingLab({
                     </span>
                   </div>
                 ))}
-                <div className="border-t border-[#DCDCD9] pt-1.5 flex items-center justify-between gap-2">
+                <div className="mt-1 border-t border-[#DCDCD9] pt-3 flex items-center justify-between gap-2">
                   <span className="text-[#666664]">
                     Szukane: <Latex math={problem.targetVariable.symbol} />
                   </span>
@@ -906,7 +956,7 @@ export function ModelingLab({
             )}
 
             {/* Hints, All-Formulas & Formula-Order Helpers */}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5 pt-1">
               {problem.hints.length > 0 && hintsShown < problem.hints.length && (
                 <Button
                   variant="outline"
@@ -968,11 +1018,11 @@ export function ModelingLab({
             </div>
 
             {(hintsShown > 0 || formulaHintsShown > 0 || orderHintShown) && (
-              <div className="space-y-3 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3">
+              <div className="space-y-5 rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-5">
                 {hintsShown > 0 && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-3">
                     {problem.hints.slice(0, hintsShown).map((hint, idx) => (
-                      <p key={idx} className="text-[#111111]">
+                      <p key={idx} className="text-[#111111] leading-relaxed">
                         {idx + 1}. {hint}
                       </p>
                     ))}
@@ -980,11 +1030,11 @@ export function ModelingLab({
                 )}
 
                 {orderHintShown && solutionOrderSteps.length > 0 && (
-                  <div className="space-y-2 border-t border-[#DCDCD9] pt-2.5 first:border-t-0 first:pt-0">
+                  <div className="space-y-3 border-t border-[#DCDCD9] pt-4 first:border-t-0 first:pt-0">
                     <div className="font-semibold text-[#111111]">
                       Kolejność użycia wzorów:
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {solutionOrderSteps.map((step) => {
                         const swatch = getFormulaGradient(
                           step.domainId,
@@ -995,7 +1045,7 @@ export function ModelingLab({
                         return (
                           <div
                             key={step.instanceId}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1.5"
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#DCDCD9] bg-[#FFFFFF] px-3.5 py-2.5"
                           >
                             <span className="flex items-center gap-2 min-w-0">
                               <span
@@ -1017,11 +1067,11 @@ export function ModelingLab({
                 )}
 
                 {formulaHintsShown > 0 && (
-                  <div className="space-y-2 border-t border-[#DCDCD9] pt-2.5 first:border-t-0 first:pt-0">
+                  <div className="space-y-3 border-t border-[#DCDCD9] pt-4 first:border-t-0 first:pt-0">
                     <div className="font-semibold text-[#111111]">
                       Potrzebne wzory (podpowiedzi):
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {canonicalFormulas
                         .slice(0, formulaHintsShown)
                         .map((f) => {
@@ -1042,7 +1092,7 @@ export function ModelingLab({
                                 color: grad.ink,
                                 borderColor: grad.borderColor,
                               }}
-                              className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
+                              className="flex items-center justify-between gap-2 rounded-xl border px-4 py-3"
                             >
                               <div className="min-w-0 flex-1">
                                 <div className="truncate font-semibold">
@@ -1100,13 +1150,13 @@ export function ModelingLab({
             )}
 
             {revealedSolution && (
-              <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3.5 space-y-3">
+              <div className="rounded-2xl border border-[#111111] bg-[#FFFFFF] p-5 space-y-4">
                 <div className="flex items-center gap-2 font-semibold text-[#111111]">
                   <BookOpen className="size-4 shrink-0" />
                   <span>Rozwiązanie krok po kroku</span>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-4">
                   {revealedSolution.steps.map((step) => {
                     const swatch = getFormulaGradient(
                       step.domainId,
@@ -1116,7 +1166,7 @@ export function ModelingLab({
                     return (
                       <div
                         key={step.instanceId}
-                        className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3 space-y-2"
+                        className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-4 space-y-3"
                       >
                         <div className="flex items-center gap-2 font-semibold text-[#111111]">
                           <span
@@ -1137,7 +1187,7 @@ export function ModelingLab({
                         </p>
 
                         {step.inputs.length > 0 && (
-                          <div className="space-y-1 border-t border-[#DCDCD9] pt-2">
+                          <div className="space-y-2 border-t border-[#DCDCD9] pt-3">
                             {step.inputs.map((inp) => (
                               <div
                                 key={inp.varId}
@@ -1156,7 +1206,7 @@ export function ModelingLab({
                           </div>
                         )}
 
-                        <div className="rounded-lg bg-[#111111] px-2.5 py-1.5 text-[#FFFFFF] flex items-center justify-between gap-2">
+                        <div className="rounded-lg bg-[#111111] px-3 py-2 text-[#FFFFFF] flex items-center justify-between gap-2">
                           <span>Wynik kroku:</span>
                           <span className="font-semibold">
                             <Latex math={step.targetSymbolLatex} /> ={" "}
@@ -1168,7 +1218,7 @@ export function ModelingLab({
                   })}
                 </div>
 
-                <div className="border-t border-[#DCDCD9] pt-2.5 space-y-1.5">
+                <div className="border-t border-[#DCDCD9] pt-4 space-y-2">
                   <div className="font-semibold text-[#111111]">
                     Oczekiwany wynik: {problem.expectedAnswer}{" "}
                     {problem.targetVariable.unit}
@@ -1191,7 +1241,7 @@ export function ModelingLab({
             )}
 
             {/* Final answer check */}
-            <div className="rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3 space-y-3">
+            <div className="rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="font-semibold">Twój wynik końcowy</span>
                 <span className="text-[#666664]">
@@ -1199,7 +1249,7 @@ export function ModelingLab({
                 </span>
               </div>
 
-              <div className="rounded-lg bg-[#F4F4F2] px-3 py-2 flex items-center justify-between">
+              <div className="rounded-lg bg-[#F4F4F2] px-3.5 py-2.5 flex items-center justify-between">
                 <span className="text-[#666664]">Z wybranej karty (flaga):</span>
                 <span className="font-semibold">
                   {finalNodeOutput !== null
@@ -1232,13 +1282,13 @@ export function ModelingLab({
               </Button>
 
               {errorMsg && (
-                <div className="rounded-lg border border-[#DCDCD9] bg-[#F4F4F2] p-2.5 text-[#111111]">
+                <div className="rounded-lg border border-[#DCDCD9] bg-[#F4F4F2] p-3 text-[#111111]">
                   {errorMsg}
                 </div>
               )}
 
               {evaluation && (
-                <div className="rounded-xl border border-[#111111] bg-[#F6F6F5] p-3 space-y-2">
+                <div className="rounded-xl border border-[#111111] bg-[#F6F6F5] p-4 space-y-3">
                   <div className="flex items-center gap-2 font-semibold">
                     <CheckCircle2 className="size-4 shrink-0" />
                     <span>
@@ -1314,13 +1364,40 @@ export function ModelingLab({
             )}
           </div>
 
-          <Button
-            onClick={() => setPickerOpen(true)}
-            className="pointer-events-auto gap-1.5 shadow-sm"
-          >
-            <Plus className="size-4" />
-            <span>Dodaj wzór na stół</span>
-          </Button>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setPickerOpen(true)}
+              className="gap-1.5 bg-[#FFFFFF] border-[#DCDCD9] text-[#111111] hover:bg-[#F4F4F2] shadow-sm"
+            >
+              <Plus className="size-4" />
+              <span>Dodaj wzór na stół</span>
+            </Button>
+
+            {onGenerateNewProblem && (
+              <Button
+                onClick={onGenerateNewProblem}
+                disabled={generatingNewProblem}
+                className={
+                  startEmpty
+                    ? "gap-1.5 bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C] shadow-sm"
+                    : "gap-1.5 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 shadow-sm"
+                }
+                title="Wygeneruj nowe zadanie"
+              >
+                {generatingNewProblem ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : startEmpty ? (
+                  <Dices className="size-4" />
+                ) : (
+                  <Gamepad2 className="size-4" />
+                )}
+                <span>
+                  {generatingNewProblem ? "Generuję..." : "Nowe zadanie"}
+                </span>
+              </Button>
+            )}
+          </div>
         </div>
 
         {instances.length === 0 && (

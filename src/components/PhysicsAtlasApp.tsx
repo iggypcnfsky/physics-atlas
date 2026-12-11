@@ -303,7 +303,8 @@ function AtlasWorkspace() {
   };
 
   const handleGenerateProblem = async (
-    mode: "forward" | "reverse" | "random"
+    mode: "forward" | "reverse" | "random",
+    options?: { overrideFormulaIds?: string[] }
   ) => {
     setErrorToast(null);
     setGeneratingMode(mode);
@@ -322,7 +323,7 @@ function AtlasWorkspace() {
         mode === "random"
           ? pickRandomFormulaSet()
           : mode === "forward"
-            ? selectedIds
+            ? (options?.overrideFormulaIds ?? selectedIds)
             : [];
 
       const res = await fetch("/api/ai/generate-problem", {
@@ -478,6 +479,28 @@ function AtlasWorkspace() {
           model={settings.model}
           onBackToMap={() => setScreen("atlas")}
           onSaveAttempt={handleSaveStage2}
+          generatingNewProblem={generating}
+          generateError={errorToast}
+          onDismissGenerateError={() => setErrorToast(null)}
+          onGenerateNewProblem={() => {
+            if (modelingStartEmpty) {
+              void handleGenerateProblem("random");
+            } else if (selectedIds.length > 0) {
+              void handleGenerateProblem("forward");
+            } else {
+              void handleGenerateProblem("forward", {
+                overrideFormulaIds: pickRandomFormulaSet(),
+              });
+            }
+          }}
+        />
+        <SettingsDialog
+          key={settingsOpen ? `open-${settings.model}` : "closed"}
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          settings={settings}
+          onSave={setSettings}
+          serverConfig={serverConfig}
         />
       </div>
     );
