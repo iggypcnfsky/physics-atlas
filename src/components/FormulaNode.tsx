@@ -3,6 +3,7 @@
 import { memo, useMemo, useState } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Check, Info, RotateCcw, SlidersHorizontal, Eye } from "lucide-react";
+import { useAtlasCanvas } from "@/components/AtlasCanvasContext";
 import { Latex } from "@/components/Latex";
 import { DOMAIN_MAP } from "@/data/domains";
 import {
@@ -22,13 +23,6 @@ import type { FormulaDefinition } from "@/types/physics";
 export type FormulaNodeData = {
   formula: FormulaDefinition;
   indexInDomain: number;
-  isPicked: boolean;
-  isHighlighted: boolean;
-  dimmed: boolean;
-  selectionModeLabel: "forward" | "game";
-  onTogglePick: (formulaId: string) => void;
-  onFocusFormula: (formulaId: string | null) => void;
-  onExpandChange: (formulaId: string, expanded: boolean) => void;
 };
 
 export type FormulaFlowNode = Node<FormulaNodeData, "formula">;
@@ -547,6 +541,16 @@ export function FormulaCardBody({
 }
 
 function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
+  const {
+    selectedIds,
+    highlightedNeighborSet,
+    onTogglePick,
+    onExpandChange,
+  } = useAtlasCanvas();
+
+  const isPicked = selectedIds.includes(data.formula.id);
+  const isHighlighted = highlightedNeighborSet.has(data.formula.id);
+
   return (
     <div className="relative pointer-events-auto">
       <Handle
@@ -557,12 +561,11 @@ function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
       <FormulaCardBody
         formula={data.formula}
         indexInDomain={data.indexInDomain}
-        isPicked={data.isPicked}
-        isHighlighted={data.isHighlighted}
-        dimmed={data.dimmed}
-        onTogglePick={data.onTogglePick}
-        onFocusFormula={data.onFocusFormula}
-        onExpandChange={data.onExpandChange}
+        isPicked={isPicked}
+        isHighlighted={isHighlighted}
+        dimmed={false}
+        onTogglePick={onTogglePick}
+        onExpandChange={onExpandChange}
       />
       <Handle
         type="source"

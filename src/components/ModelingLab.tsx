@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Lightbulb,
+  Loader2,
   Plus,
   Send,
   Sparkles,
@@ -610,7 +611,11 @@ export function ModelingLab({
                 disabled={submitting}
                 className="w-full gap-1.5"
               >
-                <Send className="size-4" />
+                {submitting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}
                 <span>
                   {submitting ? "Sprawdzanie modelu..." : "Sprawdź model i wynik"}
                 </span>

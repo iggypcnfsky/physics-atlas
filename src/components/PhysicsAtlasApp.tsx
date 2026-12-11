@@ -7,10 +7,10 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
+  useNodesState,
   useReactFlow,
   type Edge,
   type Node,
-  type OnNodesChange,
 } from "@xyflow/react";
 import {
   ArrowRight,
@@ -20,6 +20,7 @@ import {
   History,
   LayoutGrid,
   Lightbulb,
+  Loader2,
   Search,
   Settings,
   Sparkles,
@@ -28,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AtlasCanvasContext } from "@/components/AtlasCanvasContext";
 import { ContinentLabelNode } from "@/components/ContinentLabelNode";
 import { FormulaCardBody, FormulaNode } from "@/components/FormulaNode";
 import { HistorySheet } from "@/components/HistorySheet";
@@ -58,24 +60,56 @@ const nodeTypes = {
 
 type AppScreen = "atlas" | "modeling";
 
+function createInitialAtlasNodes(): Node[] {
+  const continentNodes: Node[] = ATLAS_LAYOUT.continentBounds.map((cb) => {
+    const dom = DOMAIN_MAP[cb.domainId];
+    const swatchHex = getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex;
+    return {
+      id: `continent-${cb.domainId}`,
+      type: "continentLabel",
+      position: { x: cb.x + 90, y: cb.y + 38 },
+      draggable: false,
+      selectable: false,
+      zIndex: 0,
+      data: {
+        name: dom.name,
+        swatchHex,
+      },
+    };
+  });
+
+  const formulaNodes: Node[] = FORMULAS.map((f) => {
+    const layoutPos = ATLAS_LAYOUT.positions[f.id];
+    return {
+      id: f.id,
+      type: "formula",
+      position: { x: layoutPos.x, y: layoutPos.y },
+      zIndex: 10,
+      draggable: true,
+      selectable: true,
+      style: { pointerEvents: "all" },
+      data: {
+        formula: f,
+        indexInDomain: layoutPos.indexInDomain,
+      },
+    };
+  });
+
+  return [...continentNodes, ...formulaNodes];
+}
+
+const INITIAL_ATLAS_NODES: Node[] = createInitialAtlasNodes();
+
 function AtlasWorkspace() {
-  const { setCenter, fitView } = useReactFlow();
+  const { setCenter, fitView, getNode } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [nodePositions, setNodePositions] = useState<
-    Record<string, { x: number; y: number }>
-  >(() =>
-    Object.fromEntries(
-      Object.entries(ATLAS_LAYOUT.positions).map(([id, pos]) => [
-        id,
-        { x: pos.x, y: pos.y },
-      ])
-    )
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
+    INITIAL_ATLAS_NODES
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
 
   // Game Mode / Problem State
   const [activeProblem, setActiveProblem] = useState<GeneratedProblem | null>(
@@ -159,14 +193,13 @@ function AtlasWorkspace() {
 
   const handleExpandChange = useCallback(
     (formulaId: string, expanded: boolean) => {
-      setExpandedIds((prev) => {
-        const next = new Set(prev);
-        if (expanded) next.add(formulaId);
-        else next.delete(formulaId);
-        return next;
-      });
+      setNodes((prev) =>
+        prev.map((n) =>
+          n.id === formulaId ? { ...n, zIndex: expanded ? 60 : 10 } : n
+        )
+      );
     },
-    []
+    [setNodes]
   );
 
   const highlightedNeighborSet = useMemo(() => {
@@ -176,80 +209,22 @@ function AtlasWorkspace() {
     return new Set([focusedId, ...f.coOccursWith]);
   }, [focusedId]);
 
-  const handleNodesChange: OnNodesChange<Node> = useCallback((changes) => {
-    const posUpdates = changes.getByType("position");
-    if (posUpdates.length === 0) return;
-    setNodePositions((prev) => {
-      const next = { ...prev };
-      for (const ch of posUpdates) {
-        if (ch.position) {
-          next[ch.id] = ch.position;
-        }
-      }
-      return next;
-    });
-  }, []);
-
-  const nodes: Node[] = useMemo(() => {
-    const continentNodes: Node[] = ATLAS_LAYOUT.continentBounds.map((cb) => {
-      const dom = DOMAIN_MAP[cb.domainId];
-      const swatchHex = getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex;
-      return {
-        id: `continent-${cb.domainId}`,
-        type: "continentLabel",
-        position: { x: cb.x + 90, y: cb.y + 38 },
-        draggable: false,
-        selectable: false,
-        zIndex: 0,
-        data: {
-          name: dom.name,
-          swatchHex,
-        },
-      };
-    });
-
-    const formulaNodes: Node[] = FORMULAS.map((f) => {
-      const layoutPos = ATLAS_LAYOUT.positions[f.id];
-      const pos = nodePositions[f.id] ?? { x: layoutPos.x, y: layoutPos.y };
-      const isPicked = selectedIds.includes(f.id);
-      const isExpanded = expandedIds.has(f.id);
-      const isHighlighted = focusedId
-        ? highlightedNeighborSet.has(f.id)
-        : false;
-
-      return {
-        id: f.id,
-        type: "formula",
-        position: { x: pos.x, y: pos.y },
-        zIndex: isExpanded ? 60 : isPicked || focusedId === f.id ? 30 : 10,
-        draggable: true,
-        selectable: true,
-        style: { pointerEvents: "all" },
-        data: {
-          formula: f,
-          indexInDomain: layoutPos.indexInDomain,
-          isPicked,
-          isHighlighted,
-          dimmed: false,
-          selectionModeLabel: activeProblem ? "game" : "forward",
-          onTogglePick: handleTogglePick,
-          onFocusFormula: setFocusedId,
-          onExpandChange: handleExpandChange,
-        },
-      };
-    });
-
-    return [...continentNodes, ...formulaNodes];
-  }, [
-    nodePositions,
-    selectedIds,
-    expandedIds,
-    focusedId,
-    highlightedNeighborSet,
-    activeProblem,
-    handleTogglePick,
-    handleExpandChange,
-  ]);
+  const atlasContextValue = useMemo(
+    () => ({
+      selectedIds,
+      focusedId,
+      highlightedNeighborSet,
+      onTogglePick: handleTogglePick,
+      onExpandChange: handleExpandChange,
+    }),
+    [
+      selectedIds,
+      focusedId,
+      highlightedNeighborSet,
+      handleTogglePick,
+      handleExpandChange,
+    ]
+  );
 
   const edges: Edge[] = useMemo(() => {
     if (!focusedId) return [];
@@ -282,8 +257,8 @@ function AtlasWorkspace() {
   }, [focusedId]);
 
   const jumpToFormula = (formulaId: string) => {
-    const layoutPos = ATLAS_LAYOUT.positions[formulaId];
-    const pos = nodePositions[formulaId] ?? layoutPos;
+    const liveNode = getNode(formulaId);
+    const pos = liveNode?.position ?? ATLAS_LAYOUT.positions[formulaId];
     if (!pos) return;
     setCenter(pos.x + 190, pos.y + 105, { zoom: 0.9, duration: 500 });
     setFocusedId(formulaId);
@@ -487,17 +462,21 @@ function AtlasWorkspace() {
           </Button>
         </div>
 
-        {/* Right Controls: Game Mode + History + Settings */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs">
+        {/* Right Controls: Game Icon + History + Settings */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2.5 py-1.5 shadow-sm backdrop-blur-xs">
           <Button
+            size="icon"
             onClick={() => handleGenerateProblem("reverse")}
             disabled={generating}
-            className="gap-1.5"
+            className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+            title="Generuj nowe zadanie"
+            aria-label="Generuj nowe zadanie"
           >
-            <Gamepad2 className="size-4" />
-            <span>
-              {generating ? "Generuję zadanie..." : "Tryb gry: nowe zadanie"}
-            </span>
+            {generating ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Gamepad2 className="size-4" />
+            )}
           </Button>
 
           <Button
@@ -671,9 +650,12 @@ function AtlasWorkspace() {
               variant="outline"
               onClick={handleEvaluateStage1}
               disabled={evaluatingStage1 || selectedIds.length === 0}
-              className="w-full"
+              className="w-full gap-1.5"
             >
-              {evaluatingStage1 ? "Oceniam wybór..." : "Sprawdź wybór wzorów"}
+              {evaluatingStage1 && <Loader2 className="size-4 animate-spin" />}
+              <span>
+                {evaluatingStage1 ? "Oceniam wybór..." : "Sprawdź wybór wzorów"}
+              </span>
             </Button>
             <Button
               onClick={() => setScreen("modeling")}
@@ -697,7 +679,11 @@ function AtlasWorkspace() {
             disabled={generating}
             className="gap-1.5"
           >
-            <Sparkles className="size-4" />
+            {generating ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Sparkles className="size-4" />
+            )}
             <span>
               {generating
                 ? "Generuję zadanie..."
@@ -742,36 +728,37 @@ function AtlasWorkspace() {
         </div>
       ) : (
         <div className="h-full w-full">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            className="light"
-            onNodesChange={handleNodesChange}
-            onNodeClick={(_e, node) => {
-              if (node.type === "formula") {
-                setFocusedId(node.id);
-                handleTogglePick(node.id);
-              }
-            }}
-            onPaneClick={() => setFocusedId(null)}
-            fitView
-            fitViewOptions={{ padding: 0.08 }}
-            minZoom={0.08}
-            maxZoom={1.7}
-            panOnScroll
-            zoomOnPinch
-            onlyRenderVisibleElements
-          >
-            <Background
-              variant={BackgroundVariant.Dots}
-              gap={28}
-              size={2.4}
-              color="#BCBCB7"
-              bgColor="#ECECEB"
-            />
-            <Controls position="bottom-right" showInteractive={false} />
-          </ReactFlow>
+          <AtlasCanvasContext.Provider value={atlasContextValue}>
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              className="light"
+              onNodesChange={onNodesChange}
+              onNodeClick={(_e, node) => {
+                if (node.type === "formula") {
+                  setFocusedId(node.id);
+                  handleTogglePick(node.id);
+                }
+              }}
+              onPaneClick={() => setFocusedId(null)}
+              fitView
+              fitViewOptions={{ padding: 0.08 }}
+              minZoom={0.08}
+              maxZoom={1.7}
+              panOnScroll
+              zoomOnPinch
+            >
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={28}
+                size={2.4}
+                color="#BCBCB7"
+                bgColor="#ECECEB"
+              />
+              <Controls position="bottom-right" showInteractive={false} />
+            </ReactFlow>
+          </AtlasCanvasContext.Provider>
         </div>
       )}
 
