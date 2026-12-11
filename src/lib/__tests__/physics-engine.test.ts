@@ -215,6 +215,160 @@ describe("Modeling Graph Solver", () => {
     expect(result.hasCycle).toBe(true);
     expect(result.cycleNodeIds).toEqual(["a", "b"]);
   });
+
+  it("exports multiple distinct variables from one node and receives multiple incoming variables on one node", () => {
+    // Card 1 (kin-accel-vel): v0=0, a=2, t=5 -> v=10
+    // Sends computed v (sourceVar undefined) -> Card 2 (eng-kinetic.v), m=4 -> Ek=200
+    // AND sends input a (sourceVar="a") + input t (sourceVar="t") simultaneously -> Card 3 (kin-accel-dist.a & .t), v0=0 -> s=25
+    const result = evaluateModelingGraph(
+      [
+        {
+          instanceId: "k1",
+          formulaId: "kin-accel-vel",
+          targetVar: "v",
+          manualSI: { v0: 0, a: 2, t: 5 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          instanceId: "e1",
+          formulaId: "eng-kinetic",
+          targetVar: "E_k",
+          manualSI: { m: 4, v: 1 },
+          position: { x: 450, y: 0 },
+        },
+        {
+          instanceId: "k2",
+          formulaId: "kin-accel-dist",
+          targetVar: "s",
+          manualSI: { v0: 0, a: 99, t: 99 },
+          position: { x: 450, y: 360 },
+        },
+      ],
+      [
+        { id: "edge-v", sourceNodeId: "k1", targetNodeId: "e1", targetVar: "v" },
+        {
+          id: "edge-a",
+          sourceNodeId: "k1",
+          sourceVar: "a",
+          targetNodeId: "k2",
+          targetVar: "a",
+        },
+        {
+          id: "edge-t",
+          sourceNodeId: "k1",
+          sourceVar: "t",
+          targetNodeId: "k2",
+          targetVar: "t",
+        },
+      ]
+    );
+
+    expect(result.hasCycle).toBe(false);
+    expect(result.nodes.k1.outputSI).toBeCloseTo(10, 6);
+    expect(result.nodes.e1.outputSI).toBeCloseTo(200, 6);
+    expect(result.nodes.k2.outputSI).toBeCloseTo(25, 6);
+    expect(result.edges["edge-a"].valueSI).toBeCloseTo(2, 6);
+    expect(result.edges["edge-a"].unitLabel).toBe("m/s²");
+    expect(result.edges["edge-t"].valueSI).toBeCloseTo(5, 6);
+    expect(result.edges["edge-t"].unitLabel).toBe("s");
+    expect(result.nodes.k2.wiredInputVars.a.fromVar).toBe("a");
+    expect(result.nodes.k2.wiredInputVars.t.fromVar).toBe("t");
+  });
+
+  it("supports 1-to-many fan-out and many-to-1 fan-in simultaneously", () => {
+    // nMass (dyn-newton2: F=30, a=3 -> m=10) fans out to eng-kinetic.m & dyn-momentum.m
+    // nVel (kin-accel-vel: v0=0, a=4, t=3 -> v=12) fans out to eng-kinetic.v & dyn-momentum.v
+    const result = evaluateModelingGraph(
+      [
+        {
+          instanceId: "nMass",
+          formulaId: "dyn-newton2",
+          targetVar: "m",
+          manualSI: { F: 30, a: 3 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          instanceId: "nVel",
+          formulaId: "kin-accel-vel",
+          targetVar: "v",
+          manualSI: { v0: 0, a: 4, t: 3 },
+          position: { x: 0, y: 300 },
+        },
+        {
+          instanceId: "nEk",
+          formulaId: "eng-kinetic",
+          targetVar: "E_k",
+          manualSI: { m: 1, v: 1 },
+          position: { x: 450, y: 0 },
+        },
+        {
+          instanceId: "nMom",
+          formulaId: "dyn-momentum",
+          targetVar: "p",
+          manualSI: { m: 1, v: 1 },
+          position: { x: 450, y: 300 },
+        },
+      ],
+      [
+        { id: "m-ek", sourceNodeId: "nMass", targetNodeId: "nEk", targetVar: "m" },
+        { id: "v-ek", sourceNodeId: "nVel", targetNodeId: "nEk", targetVar: "v" },
+        { id: "m-p", sourceNodeId: "nMass", targetNodeId: "nMom", targetVar: "m" },
+        { id: "v-p", sourceNodeId: "nVel", targetNodeId: "nMom", targetVar: "v" },
+      ]
+    );
+
+    expect(result.hasCycle).toBe(false);
+    expect(result.nodes.nMass.outputSI).toBeCloseTo(10, 6);
+    expect(result.nodes.nVel.outputSI).toBeCloseTo(12, 6);
+    // Ek = 0.5 * 10 * 144 = 720 J
+    expect(result.nodes.nEk.outputSI).toBeCloseTo(720, 6);
+    // p = 10 * 12 = 120 kg·m/s
+    expect(result.nodes.nMom.outputSI).toBeCloseTo(120, 6);
+  });
+
+  it("supports transitive pass-through of a wired input via sourceVar", () => {
+    // n1 computes v=10 -> wired to n2.v -> n2 forwards its input sourceVar="v" to n3.v
+    const result = evaluateModelingGraph(
+      [
+        {
+          instanceId: "n1",
+          formulaId: "kin-accel-vel",
+          targetVar: "v",
+          manualSI: { v0: 0, a: 2, t: 5 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          instanceId: "n2",
+          formulaId: "dyn-momentum",
+          targetVar: "p",
+          manualSI: { m: 3, v: 1 },
+          position: { x: 400, y: 0 },
+        },
+        {
+          instanceId: "n3",
+          formulaId: "eng-kinetic",
+          targetVar: "E_k",
+          manualSI: { m: 4, v: 1 },
+          position: { x: 800, y: 0 },
+        },
+      ],
+      [
+        { id: "e12", sourceNodeId: "n1", targetNodeId: "n2", targetVar: "v" },
+        {
+          id: "e23",
+          sourceNodeId: "n2",
+          sourceVar: "v",
+          targetNodeId: "n3",
+          targetVar: "v",
+        },
+      ]
+    );
+
+    expect(result.hasCycle).toBe(false);
+    expect(result.nodes.n2.outputSI).toBeCloseTo(30, 6);
+    expect(result.nodes.n3.outputSI).toBeCloseTo(200, 6);
+    expect(result.edges.e23.valueSI).toBeCloseTo(10, 6);
+  });
 });
 
 describe("Custom Formula Animations (78 unique renderers)", () => {

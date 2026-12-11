@@ -1,7 +1,13 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
-import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import { memo, useEffect, useMemo, useState } from "react";
+import {
+  Handle,
+  Position,
+  useUpdateNodeInternals,
+  type Node,
+  type NodeProps,
+} from "@xyflow/react";
 import {
   ArrowLeftRight,
   Check,
@@ -29,12 +35,19 @@ import {
 } from "@/lib/units";
 import type { ModelingNodeInstance } from "@/types/physics";
 
+export type PendingLinkSource = {
+  nodeId: string;
+  sourceVar?: string;
+  symbolLatex: string;
+};
+
 export type ModelingNodeData = {
   instance: ModelingNodeInstance;
   indexInDomain: number;
   evaluated?: EvaluatedModelingNode;
   isFinalNode: boolean;
-  pendingSourceNodeId: string | null;
+  pendingSource: PendingLinkSource | null;
+  outgoingCounts: Record<string, number>;
   onChangeTargetVar: (instanceId: string, varId: string) => void;
   onChangeManualSI: (
     instanceId: string,
@@ -44,7 +57,11 @@ export type ModelingNodeData = {
   onDuplicate: (instanceId: string) => void;
   onRemove: (instanceId: string) => void;
   onSetFinalNode: (instanceId: string) => void;
-  onStartLinkFrom: (instanceId: string) => void;
+  onStartLinkFrom: (
+    instanceId: string,
+    sourceVar?: string,
+    symbolLatex?: string
+  ) => void;
   onCompleteLinkTo: (targetInstanceId: string, targetVar: string) => void;
   onUnlinkVar: (targetInstanceId: string, targetVar: string) => void;
   onSubstituteVar: (
@@ -61,18 +78,37 @@ export type ModelingNodeData = {
 
 export type ModelingFlowNode = Node<ModelingNodeData, "modelingFormula">;
 
-function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
+function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
   const {
     instance,
     indexInDomain,
     evaluated,
     isFinalNode,
-    pendingSourceNodeId,
+    pendingSource,
+    outgoingCounts,
   } = data;
 
+  const updateNodeInternals = useUpdateNodeInternals();
   const formula = FORMULA_MAP[instance.formulaId];
   const [unitIndices, setUnitIndices] = useState<Record<string, number>>({});
   const [swapMenuVar, setSwapMenuVar] = useState<string | null>(null);
+
+  const subsKey = JSON.stringify(instance.substitutions ?? null);
+  const hasEvalError = Boolean(evaluated?.error);
+
+  useEffect(() => {
+    updateNodeInternals(id);
+    const raf = requestAnimationFrame(() => updateNodeInternals(id));
+    return () => cancelAnimationFrame(raf);
+  }, [
+    id,
+    instance.formulaId,
+    instance.targetVar,
+    subsKey,
+    swapMenuVar,
+    hasEvalError,
+    updateNodeInternals,
+  ]);
 
   const gradient = useMemo(() => {
     if (!formula) {
@@ -101,9 +137,10 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
     ? getSubstitutionsForVariable(targetVarDef)
     : [];
 
-  const isLinkingSelf = pendingSourceNodeId === instance.instanceId;
-  const canReceiveLink =
-    Boolean(pendingSourceNodeId) && !isLinkingSelf;
+  const isLinkingSelf = pendingSource?.nodeId === instance.instanceId;
+  const isLinkingOutput = isLinkingSelf && !pendingSource?.sourceVar;
+  const canReceiveLink = Boolean(pendingSource) && !isLinkingSelf;
+  const footerOutCount = outgoingCounts.out ?? 0;
 
   const targetUnitOptions = targetMeta
     ? getUnitOptions(targetMeta.unitFamily)
@@ -366,22 +403,43 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
               uIdx
             );
 
+            const isLinkingThisRow =
+              pendingSource?.nodeId === instance.instanceId &&
+              pendingSource?.sourceVar === v.id;
+            const rowOutCount = outgoingCounts[v.id] ?? 0;
+
             return (
               <div key={v.id} className="space-y-1.5">
                 <div className="relative flex items-center justify-between gap-2 text-[16px]">
                   {!v.isConstant && (
-                    <Handle
-                      type="target"
-                      position={Position.Left}
-                      id={`in:${v.id}`}
-                      style={{
-                        left: -22,
-                        background: wired ? "#111111" : "#FFFFFF",
-                        border: "2px solid #111111",
-                        width: 11,
-                        height: 11,
-                      }}
-                    />
+                    <>
+                      <Handle
+                        type="target"
+                        position={Position.Left}
+                        id={`in:${v.id}`}
+                        style={{
+                          left: -22,
+                          background: wired ? "#111111" : "#FFFFFF",
+                          border: "2px solid #111111",
+                          width: 12,
+                          height: 12,
+                          zIndex: 10,
+                        }}
+                      />
+                      <Handle
+                        type="source"
+                        position={Position.Right}
+                        id={`out:${v.id}`}
+                        style={{
+                          right: -22,
+                          background: "#111111",
+                          border: "2px solid #FFFFFF",
+                          width: 12,
+                          height: 12,
+                          zIndex: 10,
+                        }}
+                      />
+                    </>
                   )}
 
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -498,6 +556,37 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
                           </span>
                         )}
                       </>
+                    )}
+
+                    {!v.isConstant && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          data.onStartLinkFrom(
+                            instance.instanceId,
+                            v.id,
+                            meta.symbolLatex
+                          )
+                        }
+                        style={{
+                          backgroundColor: isLinkingThisRow
+                            ? "#111111"
+                            : gradient.surfaceOverlay,
+                          color: isLinkingThisRow ? "#FFFFFF" : gradient.ink,
+                        }}
+                        className={[
+                          "inline-flex items-center justify-center gap-1 rounded-md text-[16px] cursor-pointer shrink-0 hover:opacity-85",
+                          rowOutCount > 0 && !isLinkingThisRow
+                            ? "h-6 px-1.5"
+                            : "size-6",
+                        ].join(" ")}
+                        title="Przekaż tę zmienną do innego wzoru"
+                      >
+                        <Link2 className="size-3.5" />
+                        {rowOutCount > 0 && !isLinkingThisRow && (
+                          <span className="font-semibold">{rowOutCount}</span>
+                        )}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -629,18 +718,30 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
 
         <button
           type="button"
-          onClick={() => data.onStartLinkFrom(instance.instanceId)}
+          onClick={() =>
+            data.onStartLinkFrom(
+              instance.instanceId,
+              undefined,
+              targetMeta?.symbolLatex ?? instance.targetVar
+            )
+          }
           style={{
-            backgroundColor: isLinkingSelf
+            backgroundColor: isLinkingOutput
               ? "#111111"
               : gradient.surfaceOverlay,
-            color: isLinkingSelf ? "#FFFFFF" : gradient.ink,
+            color: isLinkingOutput ? "#FFFFFF" : gradient.ink,
           }}
           className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[16px] font-semibold cursor-pointer shrink-0"
           title="Połącz ten wynik ze zmienną w innym wzorze"
         >
           <Link2 className="size-3.5" />
-          <span>{isLinkingSelf ? "Wybierz wejście..." : "Połącz"}</span>
+          <span>
+            {isLinkingOutput
+              ? "Wybierz wejście..."
+              : footerOutCount > 0
+                ? `Połącz (${footerOutCount})`
+                : "Połącz"}
+          </span>
         </button>
 
         <Handle
@@ -653,6 +754,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
             border: "2px solid #FFFFFF",
             width: 12,
             height: 12,
+            zIndex: 10,
           }}
         />
       </div>

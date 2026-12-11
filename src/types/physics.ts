@@ -170,6 +170,7 @@ export interface ModelingNodeInstance {
 export interface VariableLink {
   id: string;
   sourceNodeId: string;
+  sourceVar?: string;
   targetNodeId: string;
   targetVar: string;
 }

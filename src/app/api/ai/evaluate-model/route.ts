@@ -29,6 +29,7 @@ const RequestSchema = z.object({
     z.object({
       id: z.string(),
       sourceNodeId: z.string(),
+      sourceVar: z.string().optional(),
       targetNodeId: z.string(),
       targetVar: z.string(),
     })
@@ -64,8 +65,10 @@ export async function POST(req: NextRequest) {
           })
           .join("\n");
         const linkSummary = body.links
-          .map(
-            (l) => `- ${l.sourceNodeId} -> ${l.targetNodeId}.${l.targetVar}`
+          .map((l) =>
+            l.sourceVar
+              ? `- ${l.sourceNodeId}.${l.sourceVar} -> ${l.targetNodeId}.${l.targetVar}`
+              : `- ${l.sourceNodeId} -> ${l.targetNodeId}.${l.targetVar}`
           )
           .join("\n");
 

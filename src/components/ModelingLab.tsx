@@ -36,7 +36,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Latex } from "@/components/Latex";
-import { ModelingNode, type ModelingFlowNode } from "@/components/ModelingNode";
+import {
+  ModelingNode,
+  type ModelingFlowNode,
+  type PendingLinkSource,
+} from "@/components/ModelingNode";
 import { DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS, FORMULA_MAP, getDefaultSIValues } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
@@ -46,7 +50,10 @@ import {
   buildProblemSolution,
   type BuiltSolution,
 } from "@/lib/solution-builder";
-import { getSubstitutionById } from "@/lib/variable-substitutions";
+import {
+  getEffectiveVariableMeta,
+  getSubstitutionById,
+} from "@/lib/variable-substitutions";
 import { formatPhysicsNumber } from "@/lib/units";
 import type {
   GeneratedProblem,
@@ -56,7 +63,10 @@ import type {
 } from "@/types/physics";
 
 type ModelingEdgeData = {
-  label: string;
+  symbolLatex: string;
+  valueText: string;
+  curvature: number;
+  labelOffsetX: number;
   onDelete: (edgeId: string) => void;
 };
 
@@ -79,6 +89,7 @@ function ModelingEdgeComponent({
     targetX,
     targetY,
     targetPosition,
+    curvature: data?.curvature ?? 0.25,
   });
 
   return (
@@ -95,12 +106,15 @@ function ModelingEdgeComponent({
         <div
           style={{
             position: "absolute",
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            transform: `translate(-50%, -50%) translate(${labelX + (data?.labelOffsetX ?? 0)}px, ${labelY}px)`,
             pointerEvents: "all",
           }}
           className="nodrag nopan flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1 text-[16px] text-[#111111] shadow-sm"
         >
-          <span>{data?.label}</span>
+          <span className="flex items-center gap-1">
+            {data?.symbolLatex && <Latex math={data.symbolLatex} />}
+            <span>{data?.valueText}</span>
+          </span>
           <button
             type="button"
             onClick={() => data?.onDelete(id)}
@@ -184,7 +198,7 @@ export function ModelingLab({
       ? buildProblemSolution(problem).finalNodeId
       : instances[instances.length - 1]?.instanceId ?? null
   );
-  const [pendingSourceNodeId, setPendingSourceNodeId] = useState<string | null>(
+  const [pendingSource, setPendingSource] = useState<PendingLinkSource | null>(
     null
   );
 
@@ -249,6 +263,7 @@ export function ModelingLab({
           (l) => !(l.targetNodeId === instanceId && l.targetVar === varId)
         )
       );
+      setPendingSource((curr) => (curr?.nodeId === instanceId ? null : curr));
     },
     []
   );
@@ -294,14 +309,36 @@ export function ModelingLab({
       )
     );
     setFinalNodeId((curr) => (curr === instanceId ? null : curr));
+    setPendingSource((curr) => (curr?.nodeId === instanceId ? null : curr));
   }, []);
 
-  const handleStartLinkFrom = useCallback((instanceId: string) => {
-    setPendingSourceNodeId((curr) => (curr === instanceId ? null : instanceId));
-  }, []);
+  const handleStartLinkFrom = useCallback(
+    (instanceId: string, sourceVar?: string, symbolLatex?: string) => {
+      setPendingSource((curr) => {
+        if (
+          curr &&
+          curr.nodeId === instanceId &&
+          (curr.sourceVar ?? undefined) === (sourceVar ?? undefined)
+        ) {
+          return null;
+        }
+        return {
+          nodeId: instanceId,
+          sourceVar,
+          symbolLatex: symbolLatex ?? sourceVar ?? "",
+        };
+      });
+    },
+    []
+  );
 
   const createLink = useCallback(
-    (sourceNodeId: string, targetNodeId: string, targetVar: string) => {
+    (
+      sourceNodeId: string,
+      targetNodeId: string,
+      targetVar: string,
+      sourceVar?: string
+    ) => {
       if (sourceNodeId === targetNodeId) return;
       setLinks((prev) => {
         const filtered = prev.filter(
@@ -310,8 +347,9 @@ export function ModelingLab({
         return [
           ...filtered,
           {
-            id: `edge-${sourceNodeId}-${targetNodeId}-${targetVar}`,
+            id: `edge-${sourceNodeId}-${sourceVar ?? "out"}-${targetNodeId}-${targetVar}`,
             sourceNodeId,
+            ...(sourceVar ? { sourceVar } : {}),
             targetNodeId,
             targetVar,
           },
@@ -323,20 +361,33 @@ export function ModelingLab({
 
   const handleCompleteLinkTo = useCallback(
     (targetInstanceId: string, targetVar: string) => {
-      if (!pendingSourceNodeId) return;
-      createLink(pendingSourceNodeId, targetInstanceId, targetVar);
-      setPendingSourceNodeId(null);
+      if (!pendingSource) return;
+      createLink(
+        pendingSource.nodeId,
+        targetInstanceId,
+        targetVar,
+        pendingSource.sourceVar
+      );
+      setPendingSource(null);
     },
-    [pendingSourceNodeId, createLink]
+    [pendingSource, createLink]
   );
 
   const handleConnect = useCallback(
     (connection: Connection) => {
-      if (!connection.source || !connection.target || !connection.targetHandle) {
+      if (
+        !connection.source ||
+        !connection.target ||
+        !connection.targetHandle ||
+        !connection.targetHandle.startsWith("in:")
+      ) {
         return;
       }
-      const targetVar = connection.targetHandle.replace(/^in:/, "");
-      createLink(connection.source, connection.target, targetVar);
+      const targetVar = connection.targetHandle.slice(3);
+      const sourceVar = connection.sourceHandle?.startsWith("out:")
+        ? connection.sourceHandle.slice(4)
+        : undefined;
+      createLink(connection.source, connection.target, targetVar, sourceVar);
     },
     [createLink]
   );
@@ -620,6 +671,22 @@ export function ModelingLab({
     }
   };
 
+  const outgoingCountsByNode = useMemo(() => {
+    const instMap = new Map(instances.map((i) => [i.instanceId, i]));
+    const counts: Record<string, Record<string, number>> = {};
+    for (const link of links) {
+      const srcInst = instMap.get(link.sourceNodeId);
+      const key =
+        !link.sourceVar || link.sourceVar === srcInst?.targetVar
+          ? "out"
+          : link.sourceVar;
+      counts[link.sourceNodeId] ??= {};
+      counts[link.sourceNodeId][key] =
+        (counts[link.sourceNodeId][key] ?? 0) + 1;
+    }
+    return counts;
+  }, [links, instances]);
+
   const flowNodes: ModelingFlowNode[] = useMemo(
     () =>
       instances.map((inst) => ({
@@ -631,7 +698,8 @@ export function ModelingLab({
           indexInDomain: FORMULAS.findIndex((f) => f.id === inst.formulaId),
           evaluated: evaluationGraph.nodes[inst.instanceId],
           isFinalNode: finalNodeId === inst.instanceId,
-          pendingSourceNodeId,
+          pendingSource,
+          outgoingCounts: outgoingCountsByNode[inst.instanceId] ?? {},
           onChangeTargetVar: handleChangeTargetVar,
           onChangeManualSI: handleChangeManualSI,
           onDuplicate: handleDuplicate,
@@ -648,7 +716,8 @@ export function ModelingLab({
       instances,
       evaluationGraph.nodes,
       finalNodeId,
-      pendingSourceNodeId,
+      pendingSource,
+      outgoingCountsByNode,
       handleChangeTargetVar,
       handleChangeManualSI,
       handleDuplicate,
@@ -661,46 +730,82 @@ export function ModelingLab({
     ]
   );
 
-  const flowEdges: ModelingFlowEdge[] = useMemo(
-    () =>
-      links.map((link) => {
-        const evalEdge = evaluationGraph.edges[link.id];
-        const targetInst = instances.find(
-          (i) => i.instanceId === link.targetNodeId
-        );
-        const targetFormula = targetInst
-          ? FORMULA_MAP[targetInst.formulaId]
-          : undefined;
-        const targetVarDef = targetFormula?.variables.find(
-          (v) => v.id === link.targetVar
-        );
-        const targetSub = targetVarDef
-          ? getSubstitutionById(targetInst?.substitutions?.[link.targetVar])
-          : undefined;
-        const symbol =
-          targetSub && targetVarDef && targetSub.fromUnitFamily === targetVarDef.unitFamily
-            ? targetSub.id.split("->")[1] ?? targetVarDef.id
-            : targetVarDef?.id ?? link.targetVar;
-        const valText =
-          evalEdge?.valueSI !== null && evalEdge?.valueSI !== undefined
-            ? `${symbol} = ${formatPhysicsNumber(evalEdge.valueSI)} ${evalEdge.unitLabel}`
-            : `${symbol} = ?`;
+  const flowEdges: ModelingFlowEdge[] = useMemo(() => {
+    const instMap = new Map(instances.map((i) => [i.instanceId, i]));
+    const pairTotals = new Map<string, number>();
+    for (const link of links) {
+      const pairKey = `${link.sourceNodeId}->${link.targetNodeId}`;
+      pairTotals.set(pairKey, (pairTotals.get(pairKey) ?? 0) + 1);
+    }
+    const pairSeen = new Map<string, number>();
 
-        return {
-          id: link.id,
-          type: "modelingEdge",
-          source: link.sourceNodeId,
-          sourceHandle: "out",
-          target: link.targetNodeId,
-          targetHandle: `in:${link.targetVar}`,
-          data: {
-            label: valText,
-            onDelete: handleDeleteEdge,
-          },
-        };
-      }),
-    [links, evaluationGraph.edges, instances, handleDeleteEdge]
-  );
+    return links.map((link) => {
+      const pairKey = `${link.sourceNodeId}->${link.targetNodeId}`;
+      const parallelIndex = pairSeen.get(pairKey) ?? 0;
+      pairSeen.set(pairKey, parallelIndex + 1);
+      const parallelCount = pairTotals.get(pairKey) ?? 1;
+      const spread = parallelIndex - (parallelCount - 1) / 2;
+      const curvature = 0.25 + spread * 0.12;
+      const labelOffsetX = spread * 44;
+
+      const evalEdge = evaluationGraph.edges[link.id];
+      const sourceInst = instMap.get(link.sourceNodeId);
+      const sourceFormula = sourceInst
+        ? FORMULA_MAP[sourceInst.formulaId]
+        : undefined;
+      const effectiveSourceVar = link.sourceVar ?? sourceInst?.targetVar;
+      const isOutputSource =
+        !link.sourceVar || link.sourceVar === sourceInst?.targetVar;
+      const sourceVarDef = effectiveSourceVar
+        ? sourceFormula?.variables.find((v) => v.id === effectiveSourceVar)
+        : undefined;
+      const sourceSymbolLatex = sourceVarDef
+        ? getEffectiveVariableMeta(
+            sourceVarDef,
+            sourceInst?.substitutions?.[sourceVarDef.id]
+          ).symbolLatex
+        : effectiveSourceVar ?? "";
+
+      const targetInst = instMap.get(link.targetNodeId);
+      const targetFormula = targetInst
+        ? FORMULA_MAP[targetInst.formulaId]
+        : undefined;
+      const targetVarDef = targetFormula?.variables.find(
+        (v) => v.id === link.targetVar
+      );
+      const targetSymbolLatex = targetVarDef
+        ? getEffectiveVariableMeta(
+            targetVarDef,
+            targetInst?.substitutions?.[link.targetVar]
+          ).symbolLatex
+        : link.targetVar;
+
+      const symbolLatex =
+        sourceSymbolLatex && sourceSymbolLatex !== targetSymbolLatex
+          ? `${sourceSymbolLatex} \\to ${targetSymbolLatex}`
+          : targetSymbolLatex;
+      const valueText =
+        evalEdge?.valueSI !== null && evalEdge?.valueSI !== undefined
+          ? `= ${formatPhysicsNumber(evalEdge.valueSI)} ${evalEdge.unitLabel}`
+          : "= ?";
+
+      return {
+        id: link.id,
+        type: "modelingEdge",
+        source: link.sourceNodeId,
+        sourceHandle: isOutputSource ? "out" : `out:${link.sourceVar}`,
+        target: link.targetNodeId,
+        targetHandle: `in:${link.targetVar}`,
+        data: {
+          symbolLatex,
+          valueText,
+          curvature,
+          labelOffsetX,
+          onDelete: handleDeleteEdge,
+        },
+      };
+    });
+  }, [links, evaluationGraph.edges, instances, handleDeleteEdge]);
 
   const filteredPickerFormulas = useMemo(() => {
     const q = pickerQuery.trim().toLowerCase();
@@ -1175,14 +1280,37 @@ export function ModelingLab({
         ].join(" ")}
       >
         <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm text-[16px]">
-            <span>
-              Karty na stole: <span className="font-semibold">{instances.length}</span>
-            </span>
-            <span className="text-[#DCDCD9]">|</span>
-            <span>
-              Połączenia: <span className="font-semibold">{links.length}</span>
-            </span>
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm text-[16px]">
+              <span>
+                Karty na stole:{" "}
+                <span className="font-semibold">{instances.length}</span>
+              </span>
+              <span className="text-[#DCDCD9]">|</span>
+              <span>
+                Połączenia: <span className="font-semibold">{links.length}</span>
+              </span>
+            </div>
+
+            {pendingSource && (
+              <div className="flex items-center gap-2 rounded-xl border border-[#111111] bg-[#111111] px-3 py-1.5 shadow-sm text-[16px] text-[#FFFFFF]">
+                <span>Łączenie:</span>
+                {pendingSource.symbolLatex && (
+                  <span className="font-semibold">
+                    <Latex math={pendingSource.symbolLatex} />
+                  </span>
+                )}
+                <span>→ kliknij «Wepnij»</span>
+                <button
+                  type="button"
+                  onClick={() => setPendingSource(null)}
+                  className="ml-1 inline-flex size-5 items-center justify-center rounded-md hover:bg-[#FFFFFF]/20 cursor-pointer"
+                  title="Anuluj łączenie"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
           <Button
@@ -1227,6 +1355,7 @@ export function ModelingLab({
           }}
           onNodesChange={handleNodesChange}
           onConnect={handleConnect}
+          connectionRadius={32}
           fitView
           fitViewOptions={{ padding: 0.25 }}
           minZoom={0.35}

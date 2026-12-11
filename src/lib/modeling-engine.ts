@@ -10,7 +10,12 @@ export interface EvaluatedModelingNode {
   effectiveSI: Record<string, number>;
   wiredInputVars: Record<
     string,
-    { fromNodeId: string; fromFormulaName: string; valueSI: number }
+    {
+      fromNodeId: string;
+      fromFormulaName: string;
+      fromVar?: string;
+      valueSI: number;
+    }
   >;
   outputSI: number | null;
   outputUnit: string;
@@ -21,6 +26,7 @@ export interface EvaluatedModelingNode {
 export interface EvaluatedModelingEdge {
   id: string;
   sourceNodeId: string;
+  sourceVar?: string;
   targetNodeId: string;
   targetVar: string;
   valueSI: number | null;
@@ -187,6 +193,36 @@ export function evaluateModelingGraph(
 
     const outgoing = adj.get(nodeId) ?? [];
     for (const edge of outgoing) {
+      const effectiveSourceVar = edge.sourceVar ?? inst.targetVar;
+      const usesComputedOutput =
+        !edge.sourceVar || edge.sourceVar === inst.targetVar;
+
+      let edgeVal: number | null;
+      let sourceEdgeUnitLabel: string;
+
+      if (usesComputedOutput) {
+        edgeVal = output;
+        sourceEdgeUnitLabel = evalNode.outputUnit;
+      } else {
+        const rawVal = evalNode.effectiveSI[effectiveSourceVar];
+        edgeVal = Number.isFinite(rawVal) ? rawVal : null;
+        const sourceVarDef = formula.variables.find(
+          (v) => v.id === effectiveSourceVar
+        );
+        const sourceSub = sourceVarDef
+          ? getSubstitutionById(inst.substitutions?.[effectiveSourceVar])
+          : undefined;
+        const sourceUnitFamily =
+          sourceSub &&
+          sourceVarDef &&
+          sourceSub.fromUnitFamily === sourceVarDef.unitFamily
+            ? sourceSub.newUnitFamily
+            : sourceVarDef?.unitFamily;
+        sourceEdgeUnitLabel = sourceUnitFamily
+          ? getBaseSIUnitLabel(sourceUnitFamily)
+          : "—";
+      }
+
       const targetEval = evalNodes[edge.targetNodeId];
       const targetInst = instanceMap.get(edge.targetNodeId);
       const targetFormula = targetInst
@@ -208,20 +244,22 @@ export function evaluateModelingGraph(
       evalEdges[edge.id] = {
         id: edge.id,
         sourceNodeId: edge.sourceNodeId,
+        sourceVar: effectiveSourceVar,
         targetNodeId: edge.targetNodeId,
         targetVar: edge.targetVar,
-        valueSI: output,
+        valueSI: edgeVal,
         unitLabel: targetEdgeFamily
           ? getBaseSIUnitLabel(targetEdgeFamily)
-          : evalNode.outputUnit,
+          : sourceEdgeUnitLabel,
       };
 
-      if (output !== null && targetEval && edge.targetVar !== targetEval.targetVar) {
-        targetEval.effectiveSI[edge.targetVar] = output;
+      if (edgeVal !== null && targetEval && edge.targetVar !== targetEval.targetVar) {
+        targetEval.effectiveSI[edge.targetVar] = edgeVal;
         targetEval.wiredInputVars[edge.targetVar] = {
           fromNodeId: nodeId,
           fromFormulaName: formula.name,
-          valueSI: output,
+          fromVar: effectiveSourceVar,
+          valueSI: edgeVal,
         };
       }
     }
@@ -233,6 +271,7 @@ export function evaluateModelingGraph(
       evalEdges[edge.id] = {
         id: edge.id,
         sourceNodeId: edge.sourceNodeId,
+        sourceVar: edge.sourceVar ?? instanceMap.get(edge.sourceNodeId)?.targetVar,
         targetNodeId: edge.targetNodeId,
         targetVar: edge.targetVar,
         valueSI: null,
