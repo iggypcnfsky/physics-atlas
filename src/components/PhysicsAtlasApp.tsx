@@ -205,7 +205,10 @@ function AtlasWorkspace() {
         ? highlightedNeighborSet.has(f.id)
         : false;
       const dimmed =
-        Boolean(focusedId) && !highlightedNeighborSet.has(f.id) && !isPicked;
+        showAllConnections &&
+        Boolean(focusedId) &&
+        !highlightedNeighborSet.has(f.id) &&
+        !isPicked;
 
       return {
         id: f.id,
@@ -213,7 +216,8 @@ function AtlasWorkspace() {
         position: { x: pos.x, y: pos.y },
         zIndex: isExpanded ? 60 : isPicked ? 30 : 10,
         draggable: false,
-        selectable: false,
+        selectable: true,
+        style: { pointerEvents: "all" },
         data: {
           formula: f,
           indexInDomain: pos.indexInDomain,
@@ -233,6 +237,7 @@ function AtlasWorkspace() {
     selectedIds,
     expandedIds,
     focusedId,
+    showAllConnections,
     highlightedNeighborSet,
     activeProblem,
     handleTogglePick,
@@ -825,6 +830,7 @@ function AtlasWorkspace() {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            className="light"
             fitView
             fitViewOptions={{ padding: 0.08 }}
             minZoom={0.14}
@@ -837,7 +843,8 @@ function AtlasWorkspace() {
               variant={BackgroundVariant.Dots}
               gap={26}
               size={1.6}
-              color="#C9C9C6"
+              color="#C4C4C0"
+              bgColor="#ECECEB"
             />
             <Controls
               position="bottom-right"

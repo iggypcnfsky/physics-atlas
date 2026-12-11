@@ -62,6 +62,7 @@
 
   html,
   body {
+    color-scheme: light;
     font-family: var(--font-geist-serif), Georgia, serif;
     font-size: 14px;
     line-height: 1.45;
@@ -76,20 +77,31 @@
   font-size: 32px;
   line-height: 1.25;
   color: inherit;
+  overflow: visible !important;
 }
 
 .formula-display .katex-display {
   margin: 0;
+  overflow: visible !important;
 }
 
 .formula-display .katex {
   color: inherit;
   font-size: 1em;
+  overflow: visible !important;
 }
 
 .formula-inline .katex {
   color: inherit;
   font-size: 1em;
+}
+
+/* Force light editorial dot-grid canvas regardless of OS dark mode */
+.react-flow {
+  color-scheme: light !important;
+  --xy-background-color: #ececeb !important;
+  --xy-background-color-default: #ececeb !important;
+  background-color: #ececeb !important;
 }
 
 /* Monochrome React Flow chrome */

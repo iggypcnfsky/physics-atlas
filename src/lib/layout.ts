@@ -17,10 +17,10 @@ export interface ContinentBounds {
   height: number;
 }
 
-const CARD_W = 300;
-const CARD_H = 190;
-const COL_PITCH = 385;
-const ROW_PITCH = 275;
+const CARD_W = 380;
+const CARD_H = 210;
+const COL_PITCH = 540;
+const ROW_PITCH = 320;
 
 function sortByCoOccurrenceAndBridge(
   formulas: FormulaDefinition[],

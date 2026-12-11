@@ -683,6 +683,7 @@ export function ModelingLab({
           edges={flowEdges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
+          className="light"
           onNodesChange={handleNodesChange}
           onConnect={handleConnect}
           fitView
@@ -694,7 +695,8 @@ export function ModelingLab({
             variant={BackgroundVariant.Dots}
             gap={24}
             size={1.6}
-            color="#C9C9C6"
+            color="#C4C4C0"
+            bgColor="#ECECEB"
           />
           <Controls showInteractive={false} />
         </ReactFlow>

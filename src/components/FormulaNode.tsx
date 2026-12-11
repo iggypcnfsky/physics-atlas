@@ -142,9 +142,13 @@ export function FormulaCardBody({
         borderColor: isPicked ? "#111111" : gradient.borderColor,
       }}
       className={[
-        "group relative rounded-2xl border transition-all duration-200 select-none",
-        compactMobile ? "w-full" : isExpanded ? "w-[440px]" : "w-[310px]",
-        isExpanded ? "min-h-[210px]" : "min-h-[192px]",
+        "group relative rounded-2xl border transition-all duration-200 select-none cursor-pointer",
+        compactMobile
+          ? "w-full"
+          : isExpanded
+          ? "min-w-[440px] w-max max-w-[640px]"
+          : "min-w-[340px] w-max",
+        isExpanded ? "min-h-[210px]" : "min-h-[205px]",
         isPicked
           ? "ring-2 ring-[#111111] ring-offset-2 ring-offset-[#ECECEB] shadow-md"
           : isHighlighted
@@ -179,7 +183,11 @@ export function FormulaCardBody({
           </div>
         </div>
 
-        <div className="nodrag nopan flex shrink-0 items-center gap-1">
+        <div
+          className="nodrag nopan flex shrink-0 items-center gap-1"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             onClick={toggleCallouts}
@@ -224,11 +232,11 @@ export function FormulaCardBody({
       {/* Centered LaTeX formula with generous negative space */}
       <div
         className={[
-          "flex flex-col items-center justify-center px-8 text-center",
-          isExpanded ? "py-7" : "py-11",
+          "flex flex-col items-center justify-center text-center",
+          isExpanded ? "px-9 py-8" : "px-11 py-12",
         ].join(" ")}
       >
-        <div className="max-w-full overflow-x-auto py-1">
+        <div className="whitespace-nowrap overflow-visible py-1">
           <Latex math={activeForm.latex} displayMode />
         </div>
         {substitutedSummaryLatex && (
@@ -249,6 +257,8 @@ export function FormulaCardBody({
         <div
           className="nodrag nopan border-t px-5 py-4 space-y-3"
           style={{ borderColor: gradient.borderColor }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="text-[14px]" style={{ color: gradient.inkMuted }}>
@@ -296,6 +306,8 @@ export function FormulaCardBody({
         <div
           className="nodrag nopan border-t px-5 py-4 space-y-4"
           style={{ borderColor: gradient.borderColor }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Variable selector to rearrange the formula */}
@@ -538,7 +550,7 @@ export function FormulaCardBody({
 
 function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
   return (
-    <div className="relative">
+    <div className="relative pointer-events-auto">
       <Handle
         type="target"
         position={Position.Left}

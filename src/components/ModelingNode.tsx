@@ -105,7 +105,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
         borderColor: isFinalNode ? "#111111" : gradient.borderColor,
       }}
       className={[
-        "relative w-[360px] rounded-2xl border shadow-[0_4px_16px_rgba(17,17,17,0.08)] transition-all select-none",
+        "relative min-w-[380px] w-max rounded-2xl border shadow-[0_4px_16px_rgba(17,17,17,0.08)] transition-all select-none",
         isFinalNode
           ? "ring-2 ring-[#111111] ring-offset-2 ring-offset-[#ECECEB]"
           : "",
@@ -158,7 +158,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
       </div>
 
       {/* Centered LaTeX formula */}
-      <div className="flex items-center justify-center px-6 py-5 text-center overflow-x-auto">
+      <div className="flex items-center justify-center px-8 py-6 text-center whitespace-nowrap overflow-visible">
         <Latex math={activeForm.latex} displayMode />
       </div>
 
