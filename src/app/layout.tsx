@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistSerif } from "geist/font/serif";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -7,6 +7,21 @@ export const metadata: Metadata = {
   title: "Atlas Fizyki — interaktywna mapa wzorów i modelowanie",
   description:
     "Narzędzie canvasowe do nauki fizyki: wzory LaTeX z objaśnieniami, symulacje w czasie rzeczywistym, generowanie zadań AI i modelowanie rozwiązań.",
+  applicationName: "Atlas Fizyki",
+  appleWebApp: {
+    capable: true,
+    title: "Atlas Fizyki",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
+  themeColor: "#ECECEB",
 };
 
 export default function RootLayout({

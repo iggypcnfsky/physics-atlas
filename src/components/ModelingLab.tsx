@@ -741,6 +741,8 @@ export function ModelingLab({
           fitViewOptions={{ padding: 0.25 }}
           minZoom={0.35}
           maxZoom={1.6}
+          panOnScrollSpeed={1.35}
+          zoomOnDoubleClick={false}
         >
           <Background
             variant={BackgroundVariant.Dots}

@@ -40,7 +40,7 @@ interface FormulaCardBodyProps {
   compactMobile?: boolean;
 }
 
-export function FormulaCardBody({
+function FormulaCardBodyInner({
   formula,
   indexInDomain,
   isPicked,
@@ -143,7 +143,7 @@ export function FormulaCardBody({
         borderColor: isPicked ? "#111111" : gradient.borderColor,
       }}
       className={[
-        "group relative rounded-2xl border transition-all duration-200 select-none",
+        "group relative rounded-2xl border transition-opacity duration-150 select-none",
         compactMobile ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
         compactMobile
           ? "w-full"
@@ -157,7 +157,7 @@ export function FormulaCardBody({
           ? "ring-1 ring-[#111111]/60 shadow-sm"
           : "shadow-[0_2px_10px_rgba(17,17,17,0.06)] hover:shadow-[0_6px_20px_rgba(17,17,17,0.1)]",
         dimmed
-          ? "opacity-[0.18] saturate-[0.3] scale-[0.985] hover:opacity-55"
+          ? "opacity-[0.18] hover:opacity-55"
           : "opacity-100",
       ].join(" ")}
     >
@@ -587,6 +587,8 @@ export function FormulaCardBody({
     </div>
   );
 }
+
+export const FormulaCardBody = memo(FormulaCardBodyInner);
 
 function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
   const {

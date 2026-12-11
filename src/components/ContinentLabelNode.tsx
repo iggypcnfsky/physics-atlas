@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import type { Node, NodeProps } from "@xyflow/react";
 import { useAtlasCanvas } from "@/components/AtlasCanvasContext";
 
@@ -13,7 +14,7 @@ export type ContinentLabelNodeType = Node<
   "continentLabel"
 >;
 
-export function ContinentLabelNode({
+function ContinentLabelNodeInner({
   data,
 }: NodeProps<ContinentLabelNodeType>) {
   const { focusedId } = useAtlasCanvas();
@@ -36,3 +37,5 @@ export function ContinentLabelNode({
     </div>
   );
 }
+
+export const ContinentLabelNode = memo(ContinentLabelNodeInner);

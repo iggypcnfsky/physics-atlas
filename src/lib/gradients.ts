@@ -210,21 +210,17 @@ export function getFormulaGradient(
   const hslaFade = (s: StopSpec, alpha: number) =>
     `hsla(${s.h}, ${s.s}%, ${s.l}%, ${alpha})`;
 
-  // 4 distinct asymmetric radial mesh positions + 4-stop angled base
+  // 2 asymmetric radial glows + 4-stop angled linear base (fast compositing on iPad/Retina)
   const p = [
-    { x: Math.round(8 + r(20) * 32), y: Math.round(10 + r(21) * 30), sz: Math.round(52 + r(22) * 20) },
-    { x: Math.round(62 + r(23) * 32), y: Math.round(8 + r(24) * 32), sz: Math.round(50 + r(25) * 22) },
-    { x: Math.round(12 + r(26) * 36), y: Math.round(62 + r(27) * 30), sz: Math.round(55 + r(28) * 20) },
-    { x: Math.round(58 + r(29) * 34), y: Math.round(58 + r(30) * 34), sz: Math.round(52 + r(31) * 22) },
+    { x: Math.round(12 + r(20) * 30), y: Math.round(12 + r(21) * 30), sz: Math.round(54 + r(22) * 20) },
+    { x: Math.round(58 + r(29) * 32), y: Math.round(58 + r(30) * 32), sz: Math.round(54 + r(31) * 22) },
   ];
   const angle = Math.round(105 + r(32) * 150);
 
   const background = [
-    `radial-gradient(ellipse ${p[0].sz}% ${p[0].sz + 10}% at ${p[0].x}% ${p[0].y}%, ${hslaFade(stops[1], 0.92)} 0%, transparent 66%)`,
-    `radial-gradient(ellipse ${p[1].sz}% ${p[1].sz + 8}% at ${p[1].x}% ${p[1].y}%, ${hslaFade(stops[2], 0.88)} 0%, transparent 68%)`,
-    `radial-gradient(ellipse ${p[2].sz}% ${p[2].sz + 12}% at ${p[2].x}% ${p[2].y}%, ${hslaFade(stops[3], 0.85)} 0%, transparent 70%)`,
-    `radial-gradient(ellipse ${p[3].sz}% ${p[3].sz + 6}% at ${p[3].x}% ${p[3].y}%, ${hslaFade(stops[4], 0.82)} 0%, transparent 68%)`,
-    `linear-gradient(${angle}deg, ${cssColors[0]} 0%, ${cssColors[1]} 34%, ${cssColors[2]} 68%, ${cssColors[4]} 100%)`,
+    `radial-gradient(ellipse ${p[0].sz}% ${p[0].sz + 10}% at ${p[0].x}% ${p[0].y}%, ${hslaFade(stops[1], 0.9)} 0%, transparent 68%)`,
+    `radial-gradient(ellipse ${p[1].sz}% ${p[1].sz + 8}% at ${p[1].x}% ${p[1].y}%, ${hslaFade(stops[3], 0.86)} 0%, transparent 70%)`,
+    `linear-gradient(${angle}deg, ${cssColors[0]} 0%, ${cssColors[2]} 38%, ${cssColors[4]} 74%, ${cssColors[1]} 100%)`,
   ].join(", ");
 
   return {

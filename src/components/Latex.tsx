@@ -1,7 +1,7 @@
 "use client";
 
 import katex from "katex";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 
 interface LatexProps {
   math: string;
@@ -9,7 +9,7 @@ interface LatexProps {
   className?: string;
 }
 
-export function Latex({
+function LatexInner({
   math,
   displayMode = false,
   className = "",
@@ -33,3 +33,5 @@ export function Latex({
     />
   );
 }
+
+export const Latex = memo(LatexInner);
