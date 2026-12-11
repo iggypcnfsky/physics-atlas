@@ -13,6 +13,10 @@ import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import { selectClosestHandles } from "@/lib/edge-routing";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
+import {
+  sanitizeAtlasChatResponse,
+  sanitizeGeneratedProblem,
+} from "@/lib/problem-sanitizer";
 import { buildProblemSolution } from "@/lib/solution-builder";
 import {
   getSubstitutedFormLatex,
@@ -717,5 +721,130 @@ describe("In-Card Variable Substitutions", () => {
     expect(chainEval.nodes.w2.outputSI).toBeCloseTo(expectedK, 3);
     expect(chainEval.nodes.w3.outputSI).toBeCloseTo(expectedEps, 5);
     expect(chainEval.edges.e1.unitLabel).toBe("rad/s");
+  });
+});
+
+describe("AI Chat & Problem Sanitizer", () => {
+  it("sanitizes generated problems by filtering invalid formulas and out-of-bounds step links", () => {
+    const prob = sanitizeGeneratedProblem(
+      {
+        title: "Zadanie własne",
+        statement: "Wózek o masie 4 kg przyspiesza z a = 2 m/s² przez 5 s ze spoczynku.",
+        givenValues: [
+          { symbol: "m", label: "masa", value: 4, unit: "kg" },
+          { symbol: "a", label: "przyspieszenie", value: 2, unit: "m/s²" },
+          { symbol: "t", label: "czas", value: 5, unit: "s" },
+          { symbol: "x", label: "bad", value: Number.NaN, unit: "m" },
+        ],
+        targetVariable: { symbol: "E_k", label: "energia kinetyczna", unit: "J" },
+        expectedAnswer: 200,
+        canonicalFormulaIds: ["nonexistent-id", "kin-accel-vel", "eng-kinetic"],
+        alternativePaths: [["bogus-1"], ["kin-accel-vel", "bogus-2"]],
+        hints: ["Policz prędkość końcową.", "", "Oblicz energię kinetyczną."],
+        solutionSteps: [
+          {
+            formulaId: "kin-accel-vel",
+            targetVar: "v",
+            inputsSI: { v0: 0, a: 2, t: 5, bad: Number.POSITIVE_INFINITY },
+            linksFrom: [],
+            explanation: "Prędkość końcowa.",
+          },
+          {
+            formulaId: "eng-kinetic",
+            targetVar: "E_k",
+            inputsSI: { m: 4 },
+            linksFrom: [
+              { fromStepIndex: 0, targetVar: "v" },
+              { fromStepIndex: 5, targetVar: "m" }, // invalid future index
+              { fromStepIndex: 0, targetVar: "E_k" }, // cannot target own targetVar
+            ],
+            explanation: "Energia kinetyczna.",
+          },
+        ],
+      },
+      {
+        mode: "forward",
+        difficulty: "inżynierski",
+        modelUsed: "test-model",
+      }
+    );
+
+    expect(prob.canonicalFormulaIds).toEqual(["kin-accel-vel", "eng-kinetic"]);
+    expect(prob.alternativePaths).toEqual([["kin-accel-vel"]]);
+    expect(prob.givenValues).toHaveLength(3);
+    expect(prob.hints).toEqual([
+      "Policz prędkość końcową.",
+      "Oblicz energię kinetyczną.",
+    ]);
+    expect(prob.solutionSteps).toHaveLength(2);
+    expect(prob.solutionSteps?.[0].inputsSI).toEqual({ v0: 0, a: 2, t: 5 });
+    expect(prob.solutionSteps?.[1].linksFrom).toEqual([
+      { fromStepIndex: 0, targetVar: "v" },
+    ]);
+  });
+
+  it("sanitizes chat responses, auto-seeds highlights from gameProblem, and builds a playable game setup", () => {
+    const res = sanitizeAtlasChatResponse(
+      {
+        reply: "Użyj zasady zachowania prędkości z przyspieszenia oraz energii kinetycznej.",
+        highlightFormulaIds: ["unknown-formula", "kin-accel-vel"],
+        focusDomainId: "invalid-domain",
+        gameProblem: {
+          title: "Rozpędzanie wózka",
+          statement: "Oblicz energię kinetyczną wózka o masie 4 kg po 5 s przy a = 2 m/s².",
+          givenValues: [
+            { symbol: "m", label: "masa", value: 4, unit: "kg" },
+            { symbol: "a", label: "przyspieszenie", value: 2, unit: "m/s²" },
+            { symbol: "t", label: "czas", value: 5, unit: "s" },
+          ],
+          targetVariable: { symbol: "E_k", label: "energia kinetyczna", unit: "J" },
+          expectedAnswer: 200,
+          canonicalFormulaIds: ["kin-accel-vel", "eng-kinetic"],
+          hints: ["Najpierw wyznacz v.", "Następnie oblicz E_k."],
+          solutionSteps: [
+            {
+              formulaId: "kin-accel-vel",
+              targetVar: "v",
+              inputsSI: { v0: 0, a: 2, t: 5 },
+              linksFrom: [],
+              explanation: "Wyznaczamy prędkość.",
+            },
+            {
+              formulaId: "eng-kinetic",
+              targetVar: "E_k",
+              inputsSI: { m: 4 },
+              linksFrom: [{ fromStepIndex: 0, targetVar: "v" }],
+              explanation: "Wyznaczamy energię.",
+            },
+          ],
+        },
+      },
+      "deepseek/deepseek-v4.1-flash-1017"
+    );
+
+    expect(res.highlightFormulaIds).toEqual(["kin-accel-vel"]);
+    expect(res.zoomTo).toBe("formulas");
+    expect(res.focusDomainId).toBeUndefined();
+    expect(res.gameProblem).not.toBeNull();
+
+    const built = buildProblemSolution(res.gameProblem!);
+    expect(built.steps).toHaveLength(2);
+    expect(built.steps[1].outputSI).toBeCloseTo(200, 5);
+
+    // Auto-seed highlights from gameProblem when highlightFormulaIds is omitted/invalid
+    const seeded = sanitizeAtlasChatResponse(
+      {
+        reply: "Gotowe.",
+        highlightFormulaIds: ["bad-id"],
+        gameProblem: {
+          statement: "Test.",
+          expectedAnswer: 200,
+          canonicalFormulaIds: ["kin-accel-vel", "eng-kinetic"],
+        },
+      },
+      "test-model"
+    );
+    expect(seeded.highlightFormulaIds).toEqual(["kin-accel-vel", "eng-kinetic"]);
+    expect(seeded.zoomTo).toBe("formulas");
   });
 });

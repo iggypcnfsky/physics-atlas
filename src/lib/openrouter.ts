@@ -77,11 +77,15 @@ export function extractJsonObject<T>(raw: string): T {
   return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as T;
 }
 
-export async function callOpenRouterJson<T>(options: {
+export type OpenRouterChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+async function postOpenRouterJson<T>(options: {
   apiKey: string;
   model: string;
-  systemPrompt: string;
-  userPrompt: string;
+  messages: OpenRouterChatMessage[];
   temperature?: number;
 }): Promise<T> {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -96,10 +100,7 @@ export async function callOpenRouterJson<T>(options: {
       model: options.model,
       temperature: options.temperature ?? 0.4,
       response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: options.systemPrompt },
-        { role: "user", content: options.userPrompt },
-      ],
+      messages: options.messages,
     }),
   });
 
@@ -128,4 +129,40 @@ export async function callOpenRouterJson<T>(options: {
   }
 
   return extractJsonObject<T>(content);
+}
+
+export async function callOpenRouterJson<T>(options: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  userPrompt: string;
+  temperature?: number;
+}): Promise<T> {
+  return postOpenRouterJson<T>({
+    apiKey: options.apiKey,
+    model: options.model,
+    temperature: options.temperature,
+    messages: [
+      { role: "system", content: options.systemPrompt },
+      { role: "user", content: options.userPrompt },
+    ],
+  });
+}
+
+export async function callOpenRouterChatJson<T>(options: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  temperature?: number;
+}): Promise<T> {
+  return postOpenRouterJson<T>({
+    apiKey: options.apiKey,
+    model: options.model,
+    temperature: options.temperature,
+    messages: [
+      { role: "system", content: options.systemPrompt },
+      ...options.messages,
+    ],
+  });
 }

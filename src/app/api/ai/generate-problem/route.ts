@@ -9,11 +9,11 @@ import {
   checkServerRateLimit,
   resolveOpenRouterAuth,
 } from "@/lib/openrouter";
-import type {
-  DomainId,
-  GeneratedProblem,
-  SolutionStepBlueprint,
-} from "@/types/physics";
+import {
+  sanitizeGeneratedProblem,
+  type RawAIProblemPayload,
+} from "@/lib/problem-sanitizer";
+import type { DomainId } from "@/types/physics";
 
 const RequestSchema = z.object({
   mode: z.enum(["forward", "reverse"]),
@@ -25,19 +25,6 @@ const RequestSchema = z.object({
   domainFilter: z.string().optional(),
   blindSelection: z.boolean().optional().default(false),
 });
-
-interface AIProblemPayload {
-  title: string;
-  statement: string;
-  givenValues: { symbol: string; label: string; value: number; unit: string }[];
-  targetVariable: { symbol: string; label: string; unit: string };
-  expectedAnswer: number;
-  canonicalFormulaIds: string[];
-  alternativePaths: string[][];
-  hints: string[];
-  solutionSummary: string;
-  solutionSteps?: SolutionStepBlueprint[];
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -149,7 +136,7 @@ W treści zadania NIE podawaj nazw wzorów ani podpowiedzi których równań uż
 Pełny katalog dostępnych wzorów:
 ${catalog}`;
 
-    const aiData = await callOpenRouterJson<AIProblemPayload>({
+    const aiData = await callOpenRouterJson<RawAIProblemPayload>({
       apiKey: auth.apiKey,
       model: auth.model,
       systemPrompt,
@@ -157,105 +144,12 @@ ${catalog}`;
       temperature: 0.45,
     });
 
-    const canonical = (aiData.canonicalFormulaIds ?? []).filter(
-      (id) => Boolean(FORMULA_MAP[id])
-    );
-    const finalCanonical =
-      canonical.length > 0
-        ? canonical
-        : validSelected.length > 0
-        ? validSelected
-        : ["kin-accel-vel", "dyn-newton2"];
-
-    const cleanAlternatives = (aiData.alternativePaths ?? [])
-      .map((path) => path.filter((id) => Boolean(FORMULA_MAP[id])))
-      .filter((path) => path.length > 0);
-
-    const sanitizedSteps: SolutionStepBlueprint[] = [];
-    if (Array.isArray(aiData.solutionSteps)) {
-      for (let idx = 0; idx < aiData.solutionSteps.length; idx++) {
-        const raw = aiData.solutionSteps[idx];
-        if (!raw || typeof raw.formulaId !== "string") continue;
-        const formula = FORMULA_MAP[raw.formulaId];
-        if (!formula) continue;
-        const targetVar =
-          typeof raw.targetVar === "string" && formula.forms[raw.targetVar]
-            ? raw.targetVar
-            : formula.defaultTarget;
-
-        const inputsSI: Record<string, number> = {};
-        if (raw.inputsSI && typeof raw.inputsSI === "object") {
-          for (const [k, v] of Object.entries(raw.inputsSI)) {
-            if (typeof v === "number" && Number.isFinite(v)) {
-              inputsSI[k] = v;
-            }
-          }
-        }
-
-        const linksFrom: { fromStepIndex: number; targetVar: string }[] = [];
-        if (Array.isArray(raw.linksFrom)) {
-          for (const lf of raw.linksFrom) {
-            if (
-              lf &&
-              typeof lf.fromStepIndex === "number" &&
-              Number.isInteger(lf.fromStepIndex) &&
-              lf.fromStepIndex >= 0 &&
-              lf.fromStepIndex < sanitizedSteps.length &&
-              typeof lf.targetVar === "string" &&
-              formula.variables.some((v) => v.id === lf.targetVar) &&
-              lf.targetVar !== targetVar
-            ) {
-              linksFrom.push({
-                fromStepIndex: lf.fromStepIndex,
-                targetVar: lf.targetVar,
-              });
-            }
-          }
-        }
-
-        sanitizedSteps.push({
-          formulaId: formula.id,
-          targetVar,
-          inputsSI,
-          linksFrom,
-          explanation:
-            typeof raw.explanation === "string" && raw.explanation.trim()
-              ? raw.explanation.trim()
-              : `Wyznacz ${targetVar} ze wzoru „${formula.name}”.`,
-        });
-      }
-    }
-
-    const domainIds = Array.from(
-      new Set(
-        finalCanonical
-          .map((id) => FORMULA_MAP[id]?.domainId)
-          .filter((d): d is DomainId => Boolean(d))
-      )
-    );
-
-    const problemRecord: GeneratedProblem = {
-      id: `prob-${crypto.randomUUID().slice(0, 12)}`,
+    const problemRecord = sanitizeGeneratedProblem(aiData, {
       mode: body.mode,
       difficulty: body.difficulty,
-      domainIds,
-      title: aiData.title || "Zadanie z fizyki",
-      statement: aiData.statement,
-      givenValues: Array.isArray(aiData.givenValues) ? aiData.givenValues : [],
-      targetVariable: aiData.targetVariable ?? {
-        symbol: "x",
-        label: "Szukana wartość",
-        unit: "SI",
-      },
-      expectedAnswer: Number(aiData.expectedAnswer) || 0,
-      canonicalFormulaIds: finalCanonical,
-      alternativePaths: cleanAlternatives,
-      hints: Array.isArray(aiData.hints) ? aiData.hints : [],
-      solutionSummary: aiData.solutionSummary || "",
-      solutionSteps: sanitizedSteps.length > 0 ? sanitizedSteps : undefined,
+      fallbackFormulaIds: validSelected,
       modelUsed: auth.model,
-      createdAt: new Date().toISOString(),
-    };
+    });
 
     if (isDatabaseConfigured()) {
       await ensureSchema();

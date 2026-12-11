@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AtlasAiChat, type AtlasChatMessage } from "@/components/AtlasAiChat";
 import { AtlasCanvasContext } from "@/components/AtlasCanvasContext";
 import { ContinentLabelNode } from "@/components/ContinentLabelNode";
 import { FormulaCardBody, FormulaNode } from "@/components/FormulaNode";
@@ -106,7 +107,7 @@ function createInitialAtlasNodes(): Node[] {
 const INITIAL_ATLAS_NODES: Node[] = createInitialAtlasNodes();
 
 function AtlasWorkspace() {
-  const { setCenter, getNode } = useReactFlow();
+  const { setCenter, getNode, fitView } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
@@ -119,6 +120,8 @@ function AtlasWorkspace() {
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [aiHighlightedIds, setAiHighlightedIds] = useState<string[]>([]);
+  const [chatMessages, setChatMessages] = useState<AtlasChatMessage[]>([]);
 
   // Game Mode / Problem State
   const [activeProblem, setActiveProblem] = useState<GeneratedProblem | null>(
@@ -194,6 +197,7 @@ function AtlasWorkspace() {
       } else if (e.key === "Escape") {
         setSearchOpen(false);
         setFocusedId(null);
+        setAiHighlightedIds([]);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -231,6 +235,7 @@ function AtlasWorkspace() {
       selectedIds,
       focusedId,
       highlightedNeighborSet,
+      aiHighlightedIds,
       onTogglePick: handleTogglePick,
       onExpandChange: handleExpandChange,
     }),
@@ -238,16 +243,13 @@ function AtlasWorkspace() {
       selectedIds,
       focusedId,
       highlightedNeighborSet,
+      aiHighlightedIds,
       handleTogglePick,
       handleExpandChange,
     ]
   );
 
   const edges: Edge[] = useMemo(() => {
-    if (!focusedId) return [];
-    const src = FORMULA_MAP[focusedId];
-    if (!src) return [];
-
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
     const getRect = (id: string) => {
       const node = nodeById.get(id);
@@ -259,6 +261,40 @@ function AtlasWorkspace() {
         height: node?.measured?.height ?? 210,
       };
     };
+
+    if (aiHighlightedIds.length >= 2) {
+      const chainEdges: Edge[] = [];
+      for (let i = 0; i < aiHighlightedIds.length - 1; i++) {
+        const srcId = aiHighlightedIds[i];
+        const tgtId = aiHighlightedIds[i + 1];
+        if (!FORMULA_MAP[srcId] || !FORMULA_MAP[tgtId] || srcId === tgtId) {
+          continue;
+        }
+        const { sourceHandle, targetHandle } = selectClosestHandles(
+          getRect(srcId),
+          getRect(tgtId)
+        );
+        chainEdges.push({
+          id: `ai-chain-${i}-${srcId}-${tgtId}`,
+          source: srcId,
+          target: tgtId,
+          sourceHandle,
+          targetHandle,
+          animated: true,
+          style: {
+            stroke: "#111111",
+            strokeWidth: 2,
+            strokeDasharray: "6 5",
+            opacity: 0.9,
+          },
+        });
+      }
+      return chainEdges;
+    }
+
+    if (!focusedId) return [];
+    const src = FORMULA_MAP[focusedId];
+    if (!src) return [];
 
     const srcRect = getRect(focusedId);
     const result: Edge[] = [];
@@ -290,17 +326,91 @@ function AtlasWorkspace() {
     }
 
     return result;
-  }, [focusedId, nodes]);
+  }, [focusedId, aiHighlightedIds, nodes]);
 
   const jumpToFormula = (formulaId: string) => {
     const liveNode = getNode(formulaId);
     const pos = liveNode?.position ?? ATLAS_LAYOUT.positions[formulaId];
     if (!pos) return;
     setCenter(pos.x + 190, pos.y + 105, { zoom: 0.9, duration: 500 });
+    setAiHighlightedIds([]);
     setFocusedId(formulaId);
     setSearchOpen(false);
     setSearchQuery("");
   };
+
+  const handleAiCanvasFocus = useCallback(
+    (
+      formulaIds: string[],
+      zoomTo: "none" | "formulas" | "domain",
+      focusDomainId?: DomainId
+    ) => {
+      const validIds = formulaIds.filter((id) => Boolean(FORMULA_MAP[id]));
+      const targetIds =
+        validIds.length > 0
+          ? validIds
+          : focusDomainId
+            ? FORMULAS.filter((f) => f.domainId === focusDomainId).map(
+                (f) => f.id
+              )
+            : [];
+
+      if (targetIds.length === 0) return;
+
+      setFocusedId(null);
+      setAiHighlightedIds(targetIds);
+
+      if (zoomTo === "none") return;
+
+      const isDesktop =
+        typeof window !== "undefined" ? window.innerWidth >= 768 : true;
+      if (!isDesktop) {
+        setMobileView("canvas");
+      }
+
+      if (targetIds.length === 1) {
+        const id = targetIds[0];
+        const liveNode = getNode(id);
+        const pos = liveNode?.position ?? ATLAS_LAYOUT.positions[id];
+        if (!pos) return;
+        const w = liveNode?.measured?.width ?? 360;
+        const h = liveNode?.measured?.height ?? 210;
+        setCenter(
+          pos.x + w / 2 + (isDesktop ? 120 : 0),
+          pos.y + h / 2 + (isDesktop ? 40 : 0),
+          { zoom: 0.9, duration: 550 }
+        );
+      } else {
+        setTimeout(() => {
+          void fitView({
+            nodes: targetIds.map((id) => ({ id })),
+            padding: 0.34,
+            duration: 600,
+            maxZoom: 0.92,
+          });
+        }, 40);
+      }
+    },
+    [getNode, setCenter, fitView]
+  );
+
+  const handleOpenChatProblemInGame = useCallback((prob: GeneratedProblem) => {
+    setActiveProblem(prob);
+    setStage1Eval(null);
+    setHintsShown(0);
+    setSelectedIds([]);
+    setFocusedId(null);
+    setAiHighlightedIds([]);
+    setModelingStartEmpty(true);
+    setModelingAutoSolve(false);
+    setHistoryEntries(
+      upsertLocalHistory({
+        problem: prob,
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    setScreen("modeling");
+  }, []);
 
   const handleGenerateProblem = async (
     mode: "forward" | "reverse" | "random",
@@ -925,11 +1035,15 @@ function AtlasWorkspace() {
               onNodesChange={onNodesChange}
               onNodeClick={(_e, node) => {
                 if (node.type === "formula") {
+                  setAiHighlightedIds([]);
                   setFocusedId(node.id);
                   handleTogglePick(node.id);
                 }
               }}
-              onPaneClick={() => setFocusedId(null)}
+              onPaneClick={() => {
+                setFocusedId(null);
+                setAiHighlightedIds([]);
+              }}
               fitView
               fitViewOptions={{ padding: 0.08 }}
               minZoom={0.08}
@@ -1050,6 +1164,36 @@ function AtlasWorkspace() {
           setModelingAutoSolve(false);
           setScreen("atlas");
         }}
+      />
+
+      {aiHighlightedIds.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3.5 py-1.5 shadow-sm text-[16px] text-[#111111]">
+          <span>
+            Podświetlone:{" "}
+            <span className="font-semibold">{aiHighlightedIds.length}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setAiHighlightedIds([])}
+            className="inline-flex size-5 items-center justify-center rounded-full text-[#666664] hover:bg-[#F4F4F2] hover:text-[#111111] cursor-pointer"
+            title="Wyczyść podświetlenie AI"
+            aria-label="Wyczyść podświetlenie AI"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      <AtlasAiChat
+        messages={chatMessages}
+        onMessagesChange={setChatMessages}
+        openRouterKey={settings.openRouterKey}
+        model={settings.model}
+        selectedFormulaIds={selectedIds}
+        focusedFormulaId={focusedId}
+        onFocusCanvas={handleAiCanvasFocus}
+        onOpenGameProblem={handleOpenChatProblemInGame}
+        onRequireSettings={() => setSettingsOpen(true)}
       />
 
       <a

@@ -595,14 +595,17 @@ function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
     selectedIds,
     focusedId,
     highlightedNeighborSet,
+    aiHighlightedIds,
     onTogglePick,
     onExpandChange,
   } = useAtlasCanvas();
 
   const isPicked = selectedIds.includes(data.formula.id);
-  const isHighlighted = highlightedNeighborSet.has(data.formula.id);
-  const isGhost =
-    Boolean(focusedId) && !isHighlighted && !isPicked;
+  const isAiHighlighted = aiHighlightedIds.includes(data.formula.id);
+  const isHighlighted =
+    isAiHighlighted || highlightedNeighborSet.has(data.formula.id);
+  const hasFocus = Boolean(focusedId) || aiHighlightedIds.length > 0;
+  const isGhost = hasFocus && !isHighlighted && !isPicked;
 
   return (
     <div className="relative pointer-events-auto">
