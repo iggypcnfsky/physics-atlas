@@ -37,15 +37,19 @@ export function SettingsDialog({
   serverConfig,
 }: SettingsDialogProps) {
   const [keyInput, setKeyInput] = useState(settings.openRouterKey);
-  const [modelInput, setModelInput] = useState(
-    settings.model || serverConfig.defaultModel
-  );
   const [savedFlag, setSavedFlag] = useState(false);
+
+  const deepSeekModel =
+    serverConfig.recommendedModels[0] ?? {
+      id: serverConfig.defaultModel || "deepseek/deepseek-v4.1-flash-1017",
+      label: "DeepSeek V4.1 Flash",
+    };
+  const aiActive = Boolean(keyInput.trim() || serverConfig.hasServerKey);
 
   const handleSave = () => {
     const next: LocalSettings = {
       openRouterKey: keyInput.trim(),
-      model: modelInput.trim() || serverConfig.defaultModel,
+      model: deepSeekModel.id,
     };
     saveLocalSettings(next);
     onSave(next);
@@ -62,8 +66,10 @@ export function SettingsDialog({
         <DialogHeader>
           <DialogTitle>Ustawienia modelu i połączeń</DialogTitle>
           <DialogDescription>
-            Klucz OpenRouter zapisywany jest wyłącznie lokalnie w Twojej
-            przeglądarce (BYOK) i wysyłany bezpośrednio w nagłówku zapytania.
+            Bez klucza OpenRouter możesz przeglądać atlas wzorów oraz rozwiązywać
+            zadania z publicznego katalogu. Po wpisaniu własnego klucza odblokujesz
+            czat AI, generator nowych zadań oraz rysowanie schematów (BYOK — klucz
+            zapisywany wyłącznie lokalnie).
           </DialogDescription>
         </DialogHeader>
 
@@ -72,10 +78,10 @@ export function SettingsDialog({
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[#666664]">
                 <KeyRound className="size-4" />
-                <span>Klucz serwerowy OpenRouter</span>
+                <span>Tryb AI</span>
               </span>
               <span className="font-semibold">
-                {serverConfig.hasServerKey ? "aktywny" : "brak (wymagany BYOK)"}
+                {aiActive ? "aktywny" : "wyłączony (bez klucza AI)"}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -91,7 +97,7 @@ export function SettingsDialog({
 
           <div className="space-y-1.5">
             <label className="block font-semibold">
-              Twój klucz API OpenRouter (opcjonalny przy kluczu serwerowym)
+              Twój klucz API OpenRouter
             </label>
             <Input
               type="password"
@@ -101,33 +107,12 @@ export function SettingsDialog({
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <label className="block font-semibold">Model OpenRouter</label>
-            <div className="flex flex-wrap gap-1.5">
-              {serverConfig.recommendedModels.map((m) => {
-                const active = modelInput === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setModelInput(m.id)}
-                    className={[
-                      "rounded-lg border px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
-                      active
-                        ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
-                        : "border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] hover:bg-[#F4F4F2]",
-                    ].join(" ")}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
+            <div className="rounded-xl border border-[#111111] bg-[#111111] text-[#FFFFFF] px-3 py-2 flex items-center justify-between gap-2">
+              <span className="font-semibold">{deepSeekModel.label}</span>
+              <span className="text-[#FFFFFF]/70 truncate">{deepSeekModel.id}</span>
             </div>
-            <Input
-              placeholder="Lub wpisz dowolny identyfikator modelu, np. openai/gpt-4o"
-              value={modelInput}
-              onChange={(e) => setModelInput(e.target.value)}
-            />
           </div>
         </div>
 

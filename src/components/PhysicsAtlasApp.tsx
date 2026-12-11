@@ -54,6 +54,7 @@ import {
   type AtlasLayoutMode,
 } from "@/lib/layout";
 import { selectClosestHandles } from "@/lib/edge-routing";
+import { pickCatalogProblem } from "@/lib/catalog";
 import type { ProblemDiagramSpec } from "@/lib/diagram-spec";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
 import {
@@ -176,6 +177,9 @@ function AtlasWorkspace() {
   const [searchQuery, setSearchQuery] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyTab, setHistoryTab] = useState<"catalog" | "history">(
+    "catalog"
+  );
 
   const [settings, setSettings] = useState<LocalSettings>({
     openRouterKey: "",
@@ -191,14 +195,13 @@ function AtlasWorkspace() {
     recommendedModels: [
       {
         id: "deepseek/deepseek-v4.1-flash-1017",
-        label: "DeepSeek V4.1 Flash (domyślny)",
-      },
-      {
-        id: "google/gemini-2.5-flash",
-        label: "Gemini 2.5 Flash (szybki)",
+        label: "DeepSeek V4.1 Flash",
       },
     ],
   });
+  const hasAiAccess = Boolean(
+    settings.openRouterKey.trim() || serverConfig.hasServerKey
+  );
 
   useEffect(() => {
     let active = true;
@@ -683,6 +686,60 @@ function AtlasWorkspace() {
     );
   };
 
+  const handleOpenRandomCatalogProblem = async (excludeId?: string | null) => {
+    setErrorToast(null);
+    setGeneratingMode("random");
+    try {
+      const qs = new URLSearchParams({ random: "1" });
+      if (excludeId) qs.set("excludeId", excludeId);
+
+      let chosen: GeneratedProblem | null = null;
+      try {
+        const res = await fetch(`/api/catalog?${qs.toString()}`);
+        if (res.ok) {
+          const json = (await res.json()) as {
+            problem?: GeneratedProblem | null;
+          };
+          chosen = json.problem ?? null;
+        }
+      } catch {
+        // Fall through to local catalog fallback
+      }
+
+      if (!chosen) {
+        chosen = pickCatalogProblem(
+          historyEntries.map((e) => e.problem),
+          excludeId
+        );
+      }
+
+      if (!chosen) {
+        setErrorToast(
+          "Publiczny katalog zadań jest jeszcze pusty — dodaj klucz OpenRouter w Ustawieniach, aby wygenerować pierwsze zadanie."
+        );
+        return;
+      }
+
+      const cachedDiagram = chosen.diagram ?? loadLocalDiagram(chosen.id);
+      const resolvedProblem = cachedDiagram
+        ? { ...chosen, diagram: cachedDiagram }
+        : chosen;
+
+      setActiveProblem(resolvedProblem);
+      setStage1Eval(null);
+      setHintsShown(0);
+      setSelectedIds([]);
+      setFocusedId(null);
+      setAiHighlightedIds([]);
+      setStage1CardOpen(false);
+      setModelingStartEmpty(true);
+      setModelingAutoSolve(false);
+      setScreen("modeling");
+    } finally {
+      setGeneratingMode(null);
+    }
+  };
+
   const handleSaveDiagram = useCallback(
     (problemId: string, diagram: ProblemDiagramSpec) => {
       setActiveProblem((prev) =>
@@ -718,6 +775,7 @@ function AtlasWorkspace() {
           problem={activeProblem}
           startEmpty={modelingStartEmpty}
           autoRevealSolution={modelingAutoSolve}
+          hasAiAccess={hasAiAccess}
           initialFormulaIds={
             modelingStartEmpty
               ? []
@@ -734,7 +792,9 @@ function AtlasWorkspace() {
           generateError={errorToast}
           onDismissGenerateError={() => setErrorToast(null)}
           onGenerateNewProblem={() => {
-            if (modelingStartEmpty) {
+            if (!hasAiAccess) {
+              void handleOpenRandomCatalogProblem(activeProblem.id);
+            } else if (modelingStartEmpty) {
               void handleGenerateProblem("random");
             } else if (selectedIds.length > 0) {
               void handleGenerateProblem("forward");
@@ -746,7 +806,11 @@ function AtlasWorkspace() {
           }}
         />
         <SettingsDialog
-          key={settingsOpen ? `open-${settings.model}` : "closed"}
+          key={
+            settingsOpen
+              ? `open-${settings.openRouterKey.length}-${settings.model}`
+              : "closed"
+          }
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
           settings={settings}
@@ -886,22 +950,24 @@ function AtlasWorkspace() {
                 Wybrano:{" "}
                 <span className="font-semibold">{selectedIds.length}</span>
               </span>
-              <Button
-                onClick={() => handleGenerateProblem("forward")}
-                disabled={generating}
-                className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-2.5 sm:px-3"
-              >
-                {generatingMode === "forward" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Sparkles className="size-4" />
-                )}
-                <span>
-                  {generatingMode === "forward"
-                    ? "Generuję..."
-                    : `Zadanie (${selectedIds.length})`}
-                </span>
-              </Button>
+              {hasAiAccess && (
+                <Button
+                  onClick={() => handleGenerateProblem("forward")}
+                  disabled={generating}
+                  className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-2.5 sm:px-3"
+                >
+                  {generatingMode === "forward" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-4" />
+                  )}
+                  <span>
+                    {generatingMode === "forward"
+                      ? "Generuję..."
+                      : `Zadanie (${selectedIds.length})`}
+                  </span>
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -919,28 +985,42 @@ function AtlasWorkspace() {
           )}
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-2 sm:px-2.5 py-1.5 shadow-sm">
-            <Button
-              size="icon"
-              onClick={() => handleGenerateProblem("reverse")}
-              disabled={generating}
-              className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
-              title="Generuj nowe zadanie"
-              aria-label="Generuj nowe zadanie"
-            >
-              {generatingMode === "reverse" ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Gamepad2 className="size-4" />
-              )}
-            </Button>
+            {hasAiAccess && (
+              <Button
+                size="icon"
+                onClick={() => handleGenerateProblem("reverse")}
+                disabled={generating}
+                className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+                title="Generuj nowe zadanie"
+                aria-label="Generuj nowe zadanie"
+              >
+                {generatingMode === "reverse" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Gamepad2 className="size-4" />
+                )}
+              </Button>
+            )}
 
             <Button
               size="icon"
-              onClick={() => handleGenerateProblem("random")}
+              onClick={() =>
+                hasAiAccess
+                  ? void handleGenerateProblem("random")
+                  : void handleOpenRandomCatalogProblem()
+              }
               disabled={generating}
               className="bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
-              title="Losowe zadanie z losowymi wzorami"
-              aria-label="Losowe zadanie z losowymi wzorami"
+              title={
+                hasAiAccess
+                  ? "Losowe zadanie AI (trafia do katalogu)"
+                  : "Losowe zadanie z publicznego katalogu"
+              }
+              aria-label={
+                hasAiAccess
+                  ? "Losowe zadanie AI (trafia do katalogu)"
+                  : "Losowe zadanie z publicznego katalogu"
+              }
             >
               {generatingMode === "random" ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -952,8 +1032,25 @@ function AtlasWorkspace() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setHistoryOpen(true)}
+              onClick={() => {
+                setHistoryTab("catalog");
+                setHistoryOpen(true);
+              }}
+              title="Publiczny katalog zadań"
+              aria-label="Publiczny katalog zadań"
+            >
+              <BookOpen className="size-4" />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                setHistoryTab("history");
+                setHistoryOpen(true);
+              }}
               title="Historia zadań i postępy"
+              aria-label="Historia zadań i postępy"
             >
               <History className="size-4" />
             </Button>
@@ -1393,7 +1490,11 @@ function AtlasWorkspace() {
       )}
 
       <SettingsDialog
-        key={settingsOpen ? `open-${settings.model}` : "closed"}
+        key={
+          settingsOpen
+            ? `open-${settings.openRouterKey.length}-${settings.model}`
+            : "closed"
+        }
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         settings={settings}
@@ -1402,9 +1503,11 @@ function AtlasWorkspace() {
       />
 
       <HistorySheet
+        key={historyOpen ? `history-${historyTab}` : "history-closed"}
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         localEntries={historyEntries}
+        initialTab={historyTab}
         onOpenProblem={(prob) => {
           const cachedDiagram = prob.diagram ?? loadLocalDiagram(prob.id);
           const resolvedProblem = cachedDiagram
@@ -1417,7 +1520,7 @@ function AtlasWorkspace() {
           setFocusedId(null);
           setAiHighlightedIds([]);
           setStage1CardOpen(false);
-          setModelingStartEmpty(false);
+          setModelingStartEmpty(Boolean(prob.startEmpty));
           setModelingAutoSolve(false);
           setHistoryOpen(false);
           setScreen("modeling");
@@ -1442,19 +1545,21 @@ function AtlasWorkspace() {
         </div>
       )}
 
-      <AtlasAiChat
-        messages={chatMessages}
-        onMessagesChange={setChatMessages}
-        openRouterKey={settings.openRouterKey}
-        model={settings.model}
-        selectedFormulaIds={selectedIds}
-        focusedFormulaId={focusedId}
-        onFocusCanvas={handleAiCanvasFocus}
-        onOpenGameProblem={handleOpenChatProblemInGame}
-        onGenerateGameFromFormulas={handleGenerateGameFromChat}
-        onSelectFormulasOnCanvas={handleSelectFormulasFromChat}
-        onRequireSettings={() => setSettingsOpen(true)}
-      />
+      {hasAiAccess && (
+        <AtlasAiChat
+          messages={chatMessages}
+          onMessagesChange={setChatMessages}
+          openRouterKey={settings.openRouterKey}
+          model={settings.model}
+          selectedFormulaIds={selectedIds}
+          focusedFormulaId={focusedId}
+          onFocusCanvas={handleAiCanvasFocus}
+          onOpenGameProblem={handleOpenChatProblemInGame}
+          onGenerateGameFromFormulas={handleGenerateGameFromChat}
+          onSelectFormulasOnCanvas={handleSelectFormulasFromChat}
+          onRequireSettings={() => setSettingsOpen(true)}
+        />
+      )}
 
       <a
         href="https://iggy.love"

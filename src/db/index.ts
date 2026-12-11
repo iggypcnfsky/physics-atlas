@@ -46,6 +46,8 @@ export async function ensureSchema(): Promise<void> {
           solution_summary TEXT NOT NULL,
           solution_steps JSONB,
           diagram JSONB,
+          is_public BOOLEAN NOT NULL DEFAULT TRUE,
+          start_empty BOOLEAN NOT NULL DEFAULT FALSE,
           model_used TEXT NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
@@ -55,6 +57,12 @@ export async function ensureSchema(): Promise<void> {
       `);
       await poolInstance!.query(`
         ALTER TABLE problems ADD COLUMN IF NOT EXISTS diagram JSONB;
+      `);
+      await poolInstance!.query(`
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT TRUE;
+      `);
+      await poolInstance!.query(`
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS start_empty BOOLEAN NOT NULL DEFAULT FALSE;
       `);
       await poolInstance!.query(`
         CREATE TABLE IF NOT EXISTS attempts (

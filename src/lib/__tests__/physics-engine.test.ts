@@ -23,9 +23,12 @@ import {
   computeDiagramViewBox,
   sanitizeDiagramSpec,
 } from "@/lib/diagram-spec";
+import { pickCatalogProblem } from "@/lib/catalog";
+import { RECOMMENDED_MODELS } from "@/lib/openrouter";
 import {
   loadLocalDiagram,
   loadLocalHistory,
+  loadLocalSettings,
   saveLocalDiagram,
   updateLocalHistoryDiagram,
   upsertLocalHistory,
@@ -1186,6 +1189,72 @@ describe("AI Problem Schematic Spec & Geometry", () => {
       const saved = loadLocalHistory().find((e) => e.problem.id === baseProblem.id);
       expect(saved?.problem.diagram?.elements).toHaveLength(2);
       expect(saved?.stage2?.isCorrect).toBe(true);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
+  });
+});
+
+describe("Public Catalog & DeepSeek-Only Settings", () => {
+  it("picks catalog problems cleanly and excludes the active problem when possible", () => {
+    const mkProblem = (id: string): GeneratedProblem => ({
+      id,
+      mode: "forward",
+      difficulty: "inżynierski",
+      domainIds: ["kinematics"],
+      title: `Zadanie ${id}`,
+      statement: "Treść",
+      givenValues: [],
+      targetVariable: { symbol: "v", label: "Prędkość", unit: "m/s" },
+      expectedAnswer: 10,
+      canonicalFormulaIds: ["kin-accel-vel"],
+      alternativePaths: [],
+      hints: [],
+      solutionSummary: "v = at",
+      isPublic: true,
+      startEmpty: true,
+    });
+
+    expect(pickCatalogProblem([])).toBeNull();
+    expect(pickCatalogProblem([mkProblem("p1")], "p1")?.id).toBe("p1");
+    for (let i = 0; i < 10; i++) {
+      expect(pickCatalogProblem([mkProblem("p1"), mkProblem("p2")], "p1")?.id).toBe("p2");
+    }
+  });
+
+  it("exposes only DeepSeek as recommended model and migrates legacy non-DeepSeek settings", () => {
+    expect(RECOMMENDED_MODELS).toHaveLength(1);
+    expect(RECOMMENDED_MODELS[0].id).toBe("deepseek/deepseek-v4.1-flash-1017");
+
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+      },
+    };
+
+    try {
+      for (const oldModel of [
+        "google/gemini-2.5-flash",
+        "anthropic/claude-sonnet-4",
+        "openai/gpt-4o-mini",
+      ]) {
+        store.set(
+          "physics_atlas_settings_v1",
+          JSON.stringify({ openRouterKey: "sk-or-test", model: oldModel })
+        );
+        const loaded = loadLocalSettings();
+        expect(loaded.model).toBe("deepseek/deepseek-v4.1-flash-1017");
+        expect(loaded.openRouterKey).toBe("sk-or-test");
+      }
     } finally {
       if (prevWindow === undefined) {
         delete (globalThis as { window?: unknown }).window;

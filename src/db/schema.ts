@@ -39,6 +39,8 @@ export const problems = pgTable("problems", {
   solutionSummary: text("solution_summary").notNull(),
   solutionSteps: jsonb("solution_steps").$type<SolutionStepBlueprint[] | null>(),
   diagram: jsonb("diagram").$type<ProblemDiagramSpec | null>(),
+  isPublic: boolean("is_public").notNull().default(true),
+  startEmpty: boolean("start_empty").notNull().default(false),
   modelUsed: text("model_used").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

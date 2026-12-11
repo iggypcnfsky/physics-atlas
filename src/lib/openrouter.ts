@@ -3,10 +3,10 @@ import { NextRequest } from "next/server";
 export const DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 
 export const RECOMMENDED_MODELS = [
-  { id: "deepseek/deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash (domyślny)" },
-  { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash (szybki)" },
-  { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4 (precyzyjny)" },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o mini (ekonomiczny)" },
+  {
+    id: "deepseek/deepseek-v4.1-flash-1017",
+    label: "DeepSeek V4.1 Flash",
+  },
 ];
 
 interface RateEntry {

@@ -30,7 +30,7 @@ export async function GET() {
       .select()
       .from(problems)
       .orderBy(desc(problems.createdAt))
-      .limit(25);
+      .limit(100);
 
     const recentAttempts = await db
       .select()

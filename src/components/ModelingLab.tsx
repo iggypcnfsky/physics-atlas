@@ -157,6 +157,7 @@ interface ModelingLabProps {
   initialFormulaIds: string[];
   startEmpty?: boolean;
   autoRevealSolution?: boolean;
+  hasAiAccess?: boolean;
   openRouterKey: string;
   model: string;
   onBackToMap: () => void;
@@ -173,6 +174,7 @@ export function ModelingLab({
   initialFormulaIds,
   startEmpty = false,
   autoRevealSolution = false,
+  hasAiAccess = true,
   openRouterKey,
   model,
   onBackToMap,
@@ -957,16 +959,20 @@ export function ModelingLab({
             onClick={onGenerateNewProblem}
             disabled={generatingNewProblem}
             className={
-              startEmpty
+              startEmpty || !hasAiAccess
                 ? "bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
                 : "bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
             }
-            title="Nowe zadanie"
-            aria-label="Nowe zadanie"
+            title={
+              hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
+            }
+            aria-label={
+              hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
+            }
           >
             {generatingNewProblem ? (
               <Loader2 className="size-4 animate-spin" />
-            ) : startEmpty ? (
+            ) : startEmpty || !hasAiAccess ? (
               <Dices className="size-4" />
             ) : (
               <Gamepad2 className="size-4" />
@@ -1011,103 +1017,107 @@ export function ModelingLab({
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-6">
           <div className="space-y-7 pb-8 text-[16px]">
             {/* AI Schematic Trigger + Diagram Display right above problem statement */}
-            <div className="space-y-3">
-              {!diagram ? (
-                <Button
-                  variant="outline"
-                  onClick={() => void handleGenerateDiagram()}
-                  disabled={generatingDiagram}
-                  className="w-full justify-center gap-2 bg-[#F7F7F5] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB]"
-                >
-                  {generatingDiagram ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
+            {(diagram || hasAiAccess) && (
+              <div className="space-y-3">
+                {!diagram ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => void handleGenerateDiagram()}
+                    disabled={generatingDiagram}
+                    className="w-full justify-center gap-2 bg-[#F7F7F5] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB]"
+                  >
+                    {generatingDiagram ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <PenTool className="size-4" />
+                    )}
+                    <span>
+                      {generatingDiagram
+                        ? "Rysuję schemat zadania..."
+                        : "Narysuj schemat zadania (AI)"}
+                    </span>
+                  </Button>
+                ) : !diagramVisible ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setDiagramVisible(true)}
+                    className="w-full justify-center gap-2 bg-[#F7F7F5] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB]"
+                  >
                     <PenTool className="size-4" />
-                  )}
-                  <span>
-                    {generatingDiagram
-                      ? "Rysuję schemat zadania..."
-                      : "Narysuj schemat zadania (AI)"}
-                  </span>
-                </Button>
-              ) : !diagramVisible ? (
-                <Button
-                  variant="outline"
-                  onClick={() => setDiagramVisible(true)}
-                  className="w-full justify-center gap-2 bg-[#F7F7F5] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB]"
-                >
-                  <PenTool className="size-4" />
-                  <span>Pokaż schemat zadania</span>
-                </Button>
-              ) : (
-                <div className="rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-semibold text-[#111111]">
-                      <PenTool className="size-4 shrink-0" />
-                      <span>Schemat zadania</span>
+                    <span>Pokaż schemat zadania</span>
+                  </Button>
+                ) : (
+                  <div className="rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-semibold text-[#111111]">
+                        <PenTool className="size-4 shrink-0" />
+                        <span>Schemat zadania</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setDiagramModalOpen(true)}
+                          className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                          title="Powiększ schemat"
+                          aria-label="Powiększ schemat na pełny ekran"
+                        >
+                          <Maximize2 className="size-4" />
+                        </button>
+                        {hasAiAccess && (
+                          <button
+                            type="button"
+                            onClick={() => void handleGenerateDiagram()}
+                            disabled={generatingDiagram}
+                            className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                            title="Narysuj nowy schemat"
+                            aria-label="Narysuj nowy schemat"
+                          >
+                            <RefreshCw
+                              className={`size-4 ${
+                                generatingDiagram ? "animate-spin" : ""
+                              }`}
+                            />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDiagramVisible(false)}
+                          className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                          title="Ukryj schemat"
+                          aria-label="Ukryj schemat"
+                        >
+                          <X className="size-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setDiagramModalOpen(true)}
-                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
-                        title="Powiększ schemat"
-                        aria-label="Powiększ schemat na pełny ekran"
-                      >
-                        <Maximize2 className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerateDiagram()}
-                        disabled={generatingDiagram}
-                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
-                        title="Narysuj nowy schemat"
-                        aria-label="Narysuj nowy schemat"
-                      >
-                        <RefreshCw
-                          className={`size-4 ${
-                            generatingDiagram ? "animate-spin" : ""
-                          }`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDiagramVisible(false)}
-                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
-                        title="Ukryj schemat"
-                        aria-label="Ukryj schemat"
-                      >
-                        <X className="size-4" />
-                      </button>
-                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setDiagramModalOpen(true)}
+                      className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3 text-left cursor-zoom-in hover:border-[#111111]/40 transition-colors"
+                      title="Kliknij, aby powiększyć schemat"
+                      aria-label="Powiększ schemat zadania"
+                    >
+                      <ProblemDiagram spec={diagram} />
+                    </button>
                   </div>
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => setDiagramModalOpen(true)}
-                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3 text-left cursor-zoom-in hover:border-[#111111]/40 transition-colors"
-                    title="Kliknij, aby powiększyć schemat"
-                    aria-label="Powiększ schemat zadania"
-                  >
-                    <ProblemDiagram spec={diagram} />
-                  </button>
-                </div>
-              )}
-
-              {diagramError && (
-                <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-[16px] text-[#111111] flex items-center justify-between gap-2">
-                  <span>{diagramError}</span>
-                  <button
-                    type="button"
-                    onClick={() => setDiagramError(null)}
-                    className="text-[#666664] hover:text-[#111111] cursor-pointer shrink-0"
-                    aria-label="Zamknij błąd schematu"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </div>
-              )}
-            </div>
+                {diagramError && (
+                  <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-[16px] text-[#111111] flex items-center justify-between gap-2">
+                    <span>{diagramError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDiagramError(null)}
+                      className="text-[#666664] hover:text-[#111111] cursor-pointer shrink-0"
+                      aria-label="Zamknij błąd schematu"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-3">
               <div className="font-semibold text-[#111111]">
@@ -1566,15 +1576,19 @@ export function ModelingLab({
                 onClick={onGenerateNewProblem}
                 disabled={generatingNewProblem}
                 className={
-                  startEmpty
+                  startEmpty || !hasAiAccess
                     ? "gap-1.5 bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C] shadow-sm"
                     : "gap-1.5 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 shadow-sm"
                 }
-                title="Wygeneruj nowe zadanie"
+                title={
+                  hasAiAccess
+                    ? "Wygeneruj nowe zadanie"
+                    : "Losuj inne zadanie z katalogu"
+                }
               >
                 {generatingNewProblem ? (
                   <Loader2 className="size-4 animate-spin" />
-                ) : startEmpty ? (
+                ) : startEmpty || !hasAiAccess ? (
                   <Dices className="size-4" />
                 ) : (
                   <Gamepad2 className="size-4" />
@@ -1706,20 +1720,22 @@ export function ModelingLab({
               <span>Schemat zadania</span>
             </DialogTitle>
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => void handleGenerateDiagram()}
-                disabled={generatingDiagram}
-                className="inline-flex size-8 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
-                title="Narysuj nowy schemat"
-                aria-label="Narysuj nowy schemat"
-              >
-                <RefreshCw
-                  className={`size-4 ${
-                    generatingDiagram ? "animate-spin" : ""
-                  }`}
-                />
-              </button>
+              {hasAiAccess && (
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateDiagram()}
+                  disabled={generatingDiagram}
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                  title="Narysuj nowy schemat"
+                  aria-label="Narysuj nowy schemat"
+                >
+                  <RefreshCw
+                    className={`size-4 ${
+                      generatingDiagram ? "animate-spin" : ""
+                    }`}
+                  />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDiagramModalOpen(false)}

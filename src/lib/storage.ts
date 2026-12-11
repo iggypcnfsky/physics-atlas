@@ -94,7 +94,7 @@ export function loadLocalSettings(): LocalSettings {
     return {
       openRouterKey: parsed.openRouterKey ?? "",
       model:
-        !storedModel || storedModel === "google/gemini-2.5-flash"
+        !storedModel || !storedModel.startsWith("deepseek/")
           ? DEFAULT_MODEL
           : storedModel,
     };

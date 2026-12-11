@@ -137,6 +137,8 @@ export interface GeneratedProblem {
   solutionSummary: string;
   solutionSteps?: SolutionStepBlueprint[];
   diagram?: ProblemDiagramSpec | null;
+  isPublic?: boolean;
+  startEmpty?: boolean;
   modelUsed?: string;
   createdAt?: string;
 }

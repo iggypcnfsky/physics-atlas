@@ -144,12 +144,16 @@ ${catalog}`;
       temperature: 0.45,
     });
 
-    const problemRecord = sanitizeGeneratedProblem(aiData, {
-      mode: body.mode,
-      difficulty: body.difficulty,
-      fallbackFormulaIds: validSelected,
-      modelUsed: auth.model,
-    });
+    const problemRecord = {
+      ...sanitizeGeneratedProblem(aiData, {
+        mode: body.mode,
+        difficulty: body.difficulty,
+        fallbackFormulaIds: validSelected,
+        modelUsed: auth.model,
+      }),
+      isPublic: true,
+      startEmpty: Boolean(body.blindSelection),
+    };
 
     if (isDatabaseConfigured()) {
       await ensureSchema();
@@ -170,6 +174,8 @@ ${catalog}`;
           hints: problemRecord.hints,
           solutionSummary: problemRecord.solutionSummary,
           solutionSteps: problemRecord.solutionSteps ?? null,
+          isPublic: true,
+          startEmpty: Boolean(body.blindSelection),
           modelUsed: problemRecord.modelUsed ?? auth.model,
         });
       }
