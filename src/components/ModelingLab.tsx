@@ -35,6 +35,8 @@ import { Latex } from "@/components/Latex";
 import { ModelingNode, type ModelingFlowNode } from "@/components/ModelingNode";
 import { DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS, FORMULA_MAP, getDefaultSIValues } from "@/data/formulas";
+import { getFormulaGradient } from "@/lib/gradients";
+import { ATLAS_LAYOUT } from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
 import { formatPhysicsNumber } from "@/lib/units";
 import type {
@@ -693,9 +695,9 @@ export function ModelingLab({
         >
           <Background
             variant={BackgroundVariant.Dots}
-            gap={24}
-            size={1.6}
-            color="#C4C4C0"
+            gap={28}
+            size={2.4}
+            color="#BCBCB7"
             bgColor="#ECECEB"
           />
           <Controls showInteractive={false} />
@@ -715,25 +717,38 @@ export function ModelingLab({
             autoFocus
           />
           <ScrollArea className="h-[340px] pr-2">
-            <div className="space-y-2">
-              {filteredPickerFormulas.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => handleAddFormula(f.id)}
-                  className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] hover:bg-[#F4F4F2] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{f.name}</div>
-                    <div className="text-[#666664]">
-                      {DOMAIN_MAP[f.domainId].name}
+            <div className="space-y-2.5">
+              {filteredPickerFormulas.map((f) => {
+                const pos = ATLAS_LAYOUT.positions[f.id];
+                const grad = getFormulaGradient(
+                  f.domainId,
+                  f.id,
+                  pos?.indexInDomain ?? 0
+                );
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => handleAddFormula(f.id)}
+                    style={{
+                      background: grad.background,
+                      color: grad.ink,
+                      borderColor: grad.borderColor,
+                    }}
+                    className="w-full rounded-xl border px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:opacity-95 transition-opacity"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{f.name}</div>
+                      <div style={{ color: grad.inkMuted }}>
+                        {DOMAIN_MAP[f.domainId].name}
+                      </div>
                     </div>
-                  </div>
-                  <div className="shrink-0">
-                    <Latex math={f.forms[f.defaultTarget].latex} />
-                  </div>
-                </button>
-              ))}
+                    <div className="shrink-0">
+                      <Latex math={f.forms[f.defaultTarget].latex} />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </ScrollArea>
         </DialogContent>

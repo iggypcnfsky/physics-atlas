@@ -52,7 +52,6 @@ export function FormulaCardBody({
   isHighlighted = false,
   dimmed = false,
   onTogglePick,
-  onFocusFormula,
   onExpandChange,
   compactMobile = false,
 }: FormulaCardBodyProps) {
@@ -130,9 +129,8 @@ export function FormulaCardBody({
 
   return (
     <div
-      onMouseEnter={() => onFocusFormula?.(formula.id)}
-      onMouseLeave={() => onFocusFormula?.(null)}
       onClick={(e) => {
+        if (!compactMobile) return;
         if ((e.target as HTMLElement).closest(".nodrag")) return;
         onTogglePick(formula.id);
       }}
@@ -142,7 +140,7 @@ export function FormulaCardBody({
         borderColor: isPicked ? "#111111" : gradient.borderColor,
       }}
       className={[
-        "group relative rounded-2xl border transition-all duration-200 select-none cursor-pointer",
+        "group relative rounded-2xl border transition-all duration-200 select-none cursor-grab active:cursor-grabbing",
         compactMobile
           ? "w-full"
           : isExpanded

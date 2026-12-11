@@ -15,20 +15,26 @@ export interface LocalHistoryEntry {
   updatedAt: string;
 }
 
+const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017";
+
 export function loadLocalSettings(): LocalSettings {
   if (typeof window === "undefined") {
-    return { openRouterKey: "", model: "google/gemini-2.5-flash" };
+    return { openRouterKey: "", model: DEFAULT_MODEL };
   }
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { openRouterKey: "", model: "google/gemini-2.5-flash" };
+    if (!raw) return { openRouterKey: "", model: DEFAULT_MODEL };
     const parsed = JSON.parse(raw) as Partial<LocalSettings>;
+    const storedModel = parsed.model?.trim();
     return {
       openRouterKey: parsed.openRouterKey ?? "",
-      model: parsed.model || "google/gemini-2.5-flash",
+      model:
+        !storedModel || storedModel === "google/gemini-2.5-flash"
+          ? DEFAULT_MODEL
+          : storedModel,
     };
   } catch {
-    return { openRouterKey: "", model: "google/gemini-2.5-flash" };
+    return { openRouterKey: "", model: DEFAULT_MODEL };
   }
 }
 

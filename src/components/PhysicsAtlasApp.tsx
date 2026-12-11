@@ -10,6 +10,7 @@ import {
   useReactFlow,
   type Edge,
   type Node,
+  type OnNodesChange,
 } from "@xyflow/react";
 import {
   ArrowRight,
@@ -19,7 +20,6 @@ import {
   History,
   LayoutGrid,
   Lightbulb,
-  Network,
   Search,
   Settings,
   Sparkles,
@@ -57,7 +57,6 @@ const nodeTypes = {
 };
 
 type AppScreen = "atlas" | "modeling";
-type Difficulty = "podstawowy" | "inżynierski" | "wyzwanie";
 
 function AtlasWorkspace() {
   const { setCenter, fitView } = useReactFlow();
@@ -67,9 +66,16 @@ function AtlasWorkspace() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [showAllConnections, setShowAllConnections] = useState(false);
-
-  const [difficulty, setDifficulty] = useState<Difficulty>("inżynierski");
+  const [nodePositions, setNodePositions] = useState<
+    Record<string, { x: number; y: number }>
+  >(() =>
+    Object.fromEntries(
+      Object.entries(ATLAS_LAYOUT.positions).map(([id, pos]) => [
+        id,
+        { x: pos.x, y: pos.y },
+      ])
+    )
+  );
 
   // Game Mode / Problem State
   const [activeProblem, setActiveProblem] = useState<GeneratedProblem | null>(
@@ -89,7 +95,7 @@ function AtlasWorkspace() {
 
   const [settings, setSettings] = useState<LocalSettings>({
     openRouterKey: "",
-    model: "google/gemini-2.5-flash",
+    model: "deepseek/deepseek-v4.1-flash-1017",
   });
   const [historyEntries, setHistoryEntries] = useState<LocalHistoryEntry[]>(
     []
@@ -97,15 +103,15 @@ function AtlasWorkspace() {
   const [serverConfig, setServerConfig] = useState({
     hasServerKey: false,
     hasDatabase: false,
-    defaultModel: "google/gemini-2.5-flash",
+    defaultModel: "deepseek/deepseek-v4.1-flash-1017",
     recommendedModels: [
       {
-        id: "google/gemini-2.5-flash",
-        label: "Gemini 2.5 Flash (szybki, polecany)",
+        id: "deepseek/deepseek-v4.1-flash-1017",
+        label: "DeepSeek V4.1 Flash (domyślny)",
       },
       {
-        id: "anthropic/claude-sonnet-4",
-        label: "Claude Sonnet 4 (precyzyjny)",
+        id: "google/gemini-2.5-flash",
+        label: "Gemini 2.5 Flash (szybki)",
       },
     ],
   });
@@ -170,54 +176,61 @@ function AtlasWorkspace() {
     return new Set([focusedId, ...f.coOccursWith]);
   }, [focusedId]);
 
+  const handleNodesChange: OnNodesChange<Node> = useCallback((changes) => {
+    const posUpdates = changes.getByType("position");
+    if (posUpdates.length === 0) return;
+    setNodePositions((prev) => {
+      const next = { ...prev };
+      for (const ch of posUpdates) {
+        if (ch.position) {
+          next[ch.id] = ch.position;
+        }
+      }
+      return next;
+    });
+  }, []);
+
   const nodes: Node[] = useMemo(() => {
     const continentNodes: Node[] = ATLAS_LAYOUT.continentBounds.map((cb) => {
       const dom = DOMAIN_MAP[cb.domainId];
-      const count = FORMULAS.filter((f) => f.domainId === cb.domainId).length;
       const swatchHex = getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex;
       return {
         id: `continent-${cb.domainId}`,
         type: "continentLabel",
-        position: { x: cb.x + 90, y: cb.y + 18 },
+        position: { x: cb.x + 90, y: cb.y + 38 },
         draggable: false,
         selectable: false,
         zIndex: 0,
         data: {
           name: dom.name,
-          description: dom.description,
-          count,
           swatchHex,
         },
       };
     });
 
     const formulaNodes: Node[] = FORMULAS.map((f) => {
-      const pos = ATLAS_LAYOUT.positions[f.id];
+      const layoutPos = ATLAS_LAYOUT.positions[f.id];
+      const pos = nodePositions[f.id] ?? { x: layoutPos.x, y: layoutPos.y };
       const isPicked = selectedIds.includes(f.id);
       const isExpanded = expandedIds.has(f.id);
       const isHighlighted = focusedId
         ? highlightedNeighborSet.has(f.id)
         : false;
-      const dimmed =
-        showAllConnections &&
-        Boolean(focusedId) &&
-        !highlightedNeighborSet.has(f.id) &&
-        !isPicked;
 
       return {
         id: f.id,
         type: "formula",
         position: { x: pos.x, y: pos.y },
-        zIndex: isExpanded ? 60 : isPicked ? 30 : 10,
-        draggable: false,
+        zIndex: isExpanded ? 60 : isPicked || focusedId === f.id ? 30 : 10,
+        draggable: true,
         selectable: true,
         style: { pointerEvents: "all" },
         data: {
           formula: f,
-          indexInDomain: pos.indexInDomain,
+          indexInDomain: layoutPos.indexInDomain,
           isPicked,
           isHighlighted,
-          dimmed,
+          dimmed: false,
           selectionModeLabel: activeProblem ? "game" : "forward",
           onTogglePick: handleTogglePick,
           onFocusFormula: setFocusedId,
@@ -228,10 +241,10 @@ function AtlasWorkspace() {
 
     return [...continentNodes, ...formulaNodes];
   }, [
+    nodePositions,
     selectedIds,
     expandedIds,
     focusedId,
-    showAllConnections,
     highlightedNeighborSet,
     activeProblem,
     handleTogglePick,
@@ -239,44 +252,38 @@ function AtlasWorkspace() {
   ]);
 
   const edges: Edge[] = useMemo(() => {
+    if (!focusedId) return [];
+    const src = FORMULA_MAP[focusedId];
+    if (!src) return [];
+
     const result: Edge[] = [];
     const seen = new Set<string>();
 
-    const sourceIds = showAllConnections
-      ? FORMULAS.map((f) => f.id)
-      : focusedId
-      ? [focusedId]
-      : [];
-
-    for (const srcId of sourceIds) {
-      const src = FORMULA_MAP[srcId];
-      if (!src) continue;
-      for (const targetId of src.coOccursWith) {
-        if (!FORMULA_MAP[targetId]) continue;
-        const pairKey = [srcId, targetId].sort().join("--");
-        if (seen.has(pairKey)) continue;
-        seen.add(pairKey);
-        const isFocusedEdge = focusedId === srcId || focusedId === targetId;
-        result.push({
-          id: `co-${pairKey}`,
-          source: srcId,
-          target: targetId,
-          animated: isFocusedEdge,
-          style: {
-            stroke: isFocusedEdge ? "#111111" : "#9E9E9A",
-            strokeWidth: isFocusedEdge ? 1.8 : 1,
-            strokeDasharray: "5 5",
-            opacity: isFocusedEdge ? 0.85 : 0.35,
-          },
-        });
-      }
+    for (const targetId of src.coOccursWith) {
+      if (!FORMULA_MAP[targetId]) continue;
+      const pairKey = [focusedId, targetId].sort().join("--");
+      if (seen.has(pairKey)) continue;
+      seen.add(pairKey);
+      result.push({
+        id: `co-${pairKey}`,
+        source: focusedId,
+        target: targetId,
+        animated: true,
+        style: {
+          stroke: "#111111",
+          strokeWidth: 2,
+          strokeDasharray: "6 5",
+          opacity: 0.9,
+        },
+      });
     }
 
     return result;
-  }, [showAllConnections, focusedId]);
+  }, [focusedId]);
 
   const jumpToFormula = (formulaId: string) => {
-    const pos = ATLAS_LAYOUT.positions[formulaId];
+    const layoutPos = ATLAS_LAYOUT.positions[formulaId];
+    const pos = nodePositions[formulaId] ?? layoutPos;
     if (!pos) return;
     setCenter(pos.x + 190, pos.y + 105, { zoom: 0.9, duration: 500 });
     setFocusedId(formulaId);
@@ -304,7 +311,7 @@ function AtlasWorkspace() {
         body: JSON.stringify({
           mode,
           selectedFormulaIds: mode === "forward" ? selectedIds : [],
-          difficulty,
+          difficulty: "inżynierski",
         }),
       });
 
@@ -458,16 +465,6 @@ function AtlasWorkspace() {
           </Button>
 
           <Button
-            variant={showAllConnections ? "default" : "ghost"}
-            onClick={() => setShowAllConnections((s) => !s)}
-            className="gap-1.5 px-2.5"
-            title="Pokaż sieć powiązań między wzorami"
-          >
-            <Network className="size-4" />
-            <span className="hidden md:inline">Powiązania</span>
-          </Button>
-
-          <Button
             variant="ghost"
             onClick={() => fitView({ duration: 500, padding: 0.08 })}
             className="gap-1.5 px-2.5"
@@ -490,28 +487,8 @@ function AtlasWorkspace() {
           </Button>
         </div>
 
-        {/* Right Controls: Difficulty + Game Mode + History + Settings */}
+        {/* Right Controls: Game Mode + History + Settings */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs">
-          <div className="hidden sm:flex items-center gap-1 rounded-lg bg-[#F4F4F2] p-0.5">
-            {(["podstawowy", "inżynierski", "wyzwanie"] as Difficulty[]).map(
-              (lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => setDifficulty(lvl)}
-                  className={[
-                    "rounded-md px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
-                    difficulty === lvl
-                      ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
-                      : "text-[#666664] hover:text-[#111111]",
-                  ].join(" ")}
-                >
-                  {lvl}
-                </button>
-              )
-            )}
-          </div>
-
           <Button
             onClick={() => handleGenerateProblem("reverse")}
             disabled={generating}
@@ -770,6 +747,13 @@ function AtlasWorkspace() {
             edges={edges}
             nodeTypes={nodeTypes}
             className="light"
+            onNodesChange={handleNodesChange}
+            onNodeClick={(_e, node) => {
+              if (node.type === "formula") {
+                setFocusedId(node.id);
+                handleTogglePick(node.id);
+              }
+            }}
             onPaneClick={() => setFocusedId(null)}
             fitView
             fitViewOptions={{ padding: 0.08 }}
@@ -781,9 +765,9 @@ function AtlasWorkspace() {
           >
             <Background
               variant={BackgroundVariant.Dots}
-              gap={26}
-              size={1.6}
-              color="#C4C4C0"
+              gap={28}
+              size={2.4}
+              color="#BCBCB7"
               bgColor="#ECECEB"
             />
             <Controls position="bottom-right" showInteractive={false} />
@@ -824,25 +808,38 @@ function AtlasWorkspace() {
               autoFocus
             />
             <ScrollArea className="h-[340px] pr-2">
-              <div className="space-y-2">
-                {filteredSearchFormulas.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => jumpToFormula(f.id)}
-                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] hover:bg-[#F4F4F2] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold truncate">{f.name}</div>
-                      <div className="text-[#666664]">
-                        {DOMAIN_MAP[f.domainId].name} · {f.subdomain}
+              <div className="space-y-2.5">
+                {filteredSearchFormulas.map((f) => {
+                  const pos = ATLAS_LAYOUT.positions[f.id];
+                  const grad = getFormulaGradient(
+                    f.domainId,
+                    f.id,
+                    pos?.indexInDomain ?? 0
+                  );
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => jumpToFormula(f.id)}
+                      style={{
+                        background: grad.background,
+                        color: grad.ink,
+                        borderColor: grad.borderColor,
+                      }}
+                      className="w-full rounded-xl border px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:opacity-95 transition-opacity"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{f.name}</div>
+                        <div style={{ color: grad.inkMuted }}>
+                          {DOMAIN_MAP[f.domainId].name} · {f.subdomain}
+                        </div>
                       </div>
-                    </div>
-                    <div className="shrink-0">
-                      <Latex math={f.forms[f.defaultTarget].latex} />
-                    </div>
-                  </button>
-                ))}
+                      <div className="shrink-0">
+                        <Latex math={f.forms[f.defaultTarget].latex} />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </ScrollArea>
           </div>
