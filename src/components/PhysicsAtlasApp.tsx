@@ -453,7 +453,7 @@ function AtlasWorkspace() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#ECECEB] text-[#111111]">
       {/* Top Monochrome Editorial Bar */}
-      <header className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+      <header className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2.5 sm:px-3 py-1.5 shadow-sm backdrop-blur-xs">
           <span className="font-semibold text-[16px] px-1 whitespace-nowrap">
             Atlas fizyki
@@ -486,40 +486,80 @@ function AtlasWorkspace() {
           </Button>
         </div>
 
-        {/* Right Controls: Game Icon + History + Settings */}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2 sm:px-2.5 py-1.5 shadow-sm backdrop-blur-xs">
-          <Button
-            size="icon"
-            onClick={() => handleGenerateProblem("reverse")}
-            disabled={generating}
-            className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
-            title="Generuj nowe zadanie"
-            aria-label="Generuj nowe zadanie"
-          >
-            {generating ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Gamepad2 className="size-4" />
-            )}
-          </Button>
+        {/* Right Controls: Gray Selection Pill + Game Icon + History + Settings */}
+        <div className="pointer-events-auto ml-auto flex items-center gap-2 shrink-0">
+          {!activeProblem && selectedIds.length > 0 && (
+            <div className="flex items-center gap-1.5 rounded-2xl border border-[#C5C5BF] bg-[#DFDFDC] px-2 sm:px-2.5 py-1.5 text-[#111111] shadow-sm">
+              <span className="hidden md:inline px-1.5 text-[16px] whitespace-nowrap">
+                Wybrano:{" "}
+                <span className="font-semibold">{selectedIds.length}</span>
+              </span>
+              <Button
+                onClick={() => handleGenerateProblem("forward")}
+                disabled={generating}
+                className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-2.5 sm:px-3"
+              >
+                {generating ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                <span>
+                  {generating
+                    ? "Generuję..."
+                    : `Zadanie (${selectedIds.length})`}
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setSelectedIds([]);
+                  setFocusedId(null);
+                }}
+                className="px-2 text-[#111111] hover:bg-[#111111]/10"
+                aria-label="Wyczyść zaznaczenie"
+                title="Wyczyść zaznaczenie"
+              >
+                <span className="hidden sm:inline">Wyczyść</span>
+                <X className="size-4 sm:hidden" />
+              </Button>
+            </div>
+          )}
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setHistoryOpen(true)}
-            title="Historia zadań i postępy"
-          >
-            <History className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2 sm:px-2.5 py-1.5 shadow-sm backdrop-blur-xs">
+            <Button
+              size="icon"
+              onClick={() => handleGenerateProblem("reverse")}
+              disabled={generating}
+              className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+              title="Generuj nowe zadanie"
+              aria-label="Generuj nowe zadanie"
+            >
+              {generating ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Gamepad2 className="size-4" />
+              )}
+            </Button>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setSettingsOpen(true)}
-            title="Ustawienia OpenRouter i status bazy"
-          >
-            <Settings className="size-4" />
-          </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setHistoryOpen(true)}
+              title="Historia zadań i postępy"
+            >
+              <History className="size-4" />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setSettingsOpen(true)}
+              title="Ustawienia OpenRouter i status bazy"
+            >
+              <Settings className="size-4" />
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -708,40 +748,6 @@ function AtlasWorkspace() {
             </Button>
           </div>
         </aside>
-      )}
-
-      {/* Forward Mode Bottom Selection Pill (when NOT in reverse game mode) */}
-      {!activeProblem && selectedIds.length > 0 && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] sm:w-auto flex items-center justify-between sm:justify-center gap-2 rounded-2xl border border-[#111111] bg-[#FFFFFF] px-3 py-2 shadow-lg">
-          <span className="px-1 sm:px-2 text-[16px] shrink-0">
-            Wybrano: <span className="font-semibold">{selectedIds.length}</span>
-          </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              onClick={() => handleGenerateProblem("forward")}
-              disabled={generating}
-              className="gap-1.5"
-            >
-              {generating ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Sparkles className="size-4" />
-              )}
-              <span>
-                {generating
-                  ? "Generuję..."
-                  : `Zadanie (${selectedIds.length})`}
-              </span>
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => setSelectedIds([])}
-              className="px-2 sm:px-2.5"
-            >
-              Wyczyść
-            </Button>
-          </div>
-        </div>
       )}
 
       {/* Main Desktop/Mobile Canvas OR Mobile List Fallback */}
