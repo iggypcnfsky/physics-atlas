@@ -112,6 +112,7 @@ const edgeTypes = { modelingEdge: ModelingEdgeComponent };
 interface ModelingLabProps {
   problem: GeneratedProblem;
   initialFormulaIds: string[];
+  startEmpty?: boolean;
   openRouterKey: string;
   model: string;
   onBackToMap: () => void;
@@ -121,12 +122,14 @@ interface ModelingLabProps {
 export function ModelingLab({
   problem,
   initialFormulaIds,
+  startEmpty = false,
   openRouterKey,
   model,
   onBackToMap,
   onSaveAttempt,
 }: ModelingLabProps) {
   const [instances, setInstances] = useState<ModelingNodeInstance[]>(() => {
+    if (startEmpty) return [];
     const seedIds =
       initialFormulaIds.length > 0
         ? initialFormulaIds
@@ -160,12 +163,15 @@ export function ModelingLab({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
   const [hintsShown, setHintsShown] = useState(0);
+  const [formulaHintsShown, setFormulaHintsShown] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
   const [manualAnswer, setManualAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [evaluation, setEvaluation] = useState<Stage2Evaluation | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [mobileTab, setMobileTab] = useState<"problem" | "canvas">("canvas");
+  const [mobileTab, setMobileTab] = useState<"problem" | "canvas">(() =>
+    startEmpty ? "problem" : "canvas"
+  );
 
   const evaluationGraph = useMemo(
     () => evaluateModelingGraph(instances, links),
@@ -317,6 +323,14 @@ export function ModelingLab({
     setLinks((prev) => prev.filter((l) => l.id !== edgeId));
   }, []);
 
+  const canonicalFormulas = useMemo(
+    () =>
+      problem.canonicalFormulaIds
+        .map((id) => FORMULA_MAP[id])
+        .filter((f): f is NonNullable<typeof f> => Boolean(f)),
+    [problem.canonicalFormulaIds]
+  );
+
   const handleAddFormula = useCallback((formulaId: string) => {
     const f = FORMULA_MAP[formulaId];
     if (!f) return;
@@ -334,6 +348,7 @@ export function ModelingLab({
         },
       },
     ]);
+    setFinalNodeId((curr) => curr ?? newId);
     setPickerOpen(false);
     setPickerQuery("");
   }, []);
@@ -587,7 +602,7 @@ export function ModelingLab({
               </div>
             )}
 
-            {/* Hints & Canonical loader */}
+            {/* Hints & Progressive Formula Hints */}
             <div className="flex flex-wrap gap-2">
               {problem.hints.length > 0 && hintsShown < problem.hints.length && (
                 <Button
@@ -599,23 +614,113 @@ export function ModelingLab({
                   <span>Wskazówka ({hintsShown}/{problem.hints.length})</span>
                 </Button>
               )}
-              <Button
-                variant="outline"
-                onClick={handleLoadCanonical}
-                className="gap-1.5"
-              >
-                <Sparkles className="size-4" />
-                <span>Wczytaj wzory kanoniczne</span>
-              </Button>
+              {canonicalFormulas.length > 0 &&
+                formulaHintsShown < canonicalFormulas.length && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setFormulaHintsShown((c) => c + 1)}
+                    className="gap-1.5"
+                  >
+                    <Sparkles className="size-4" />
+                    <span>
+                      Podpowiedź wzoru ({formulaHintsShown}/{canonicalFormulas.length})
+                    </span>
+                  </Button>
+                )}
             </div>
 
-            {hintsShown > 0 && (
-              <div className="space-y-2 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3">
-                {problem.hints.slice(0, hintsShown).map((hint, idx) => (
-                  <p key={idx} className="text-[#111111]">
-                    {idx + 1}. {hint}
-                  </p>
-                ))}
+            {(hintsShown > 0 || formulaHintsShown > 0) && (
+              <div className="space-y-3 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3">
+                {hintsShown > 0 && (
+                  <div className="space-y-1.5">
+                    {problem.hints.slice(0, hintsShown).map((hint, idx) => (
+                      <p key={idx} className="text-[#111111]">
+                        {idx + 1}. {hint}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {formulaHintsShown > 0 && (
+                  <div className="space-y-2 border-t border-[#DCDCD9] pt-2.5 first:border-t-0 first:pt-0">
+                    <div className="font-semibold text-[#111111]">
+                      Potrzebne wzory (podpowiedzi):
+                    </div>
+                    <div className="space-y-2">
+                      {canonicalFormulas
+                        .slice(0, formulaHintsShown)
+                        .map((f) => {
+                          const pos = ATLAS_LAYOUT.positions[f.id];
+                          const grad = getFormulaGradient(
+                            f.domainId,
+                            f.id,
+                            pos?.indexInDomain ?? 0
+                          );
+                          const alreadyOnDesk = instances.some(
+                            (inst) => inst.formulaId === f.id
+                          );
+                          return (
+                            <div
+                              key={f.id}
+                              style={{
+                                background: grad.background,
+                                color: grad.ink,
+                                borderColor: grad.borderColor,
+                              }}
+                              className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate font-semibold">
+                                  {f.name}
+                                </div>
+                                <div className="mt-0.5">
+                                  <Latex
+                                    math={f.forms[f.defaultTarget].latex}
+                                  />
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleAddFormula(f.id)}
+                                style={{
+                                  backgroundColor: grad.surfaceOverlay,
+                                  color: grad.ink,
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[16px] cursor-pointer hover:opacity-85"
+                              >
+                                {alreadyOnDesk ? (
+                                  <>
+                                    <CheckCircle2 className="size-4" />
+                                    <span>Na stole</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="size-4" />
+                                    <span>Dodaj na stół</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                    </div>
+
+                    {(!startEmpty ||
+                      formulaHintsShown >= canonicalFormulas.length) &&
+                      canonicalFormulas.some(
+                        (f) => !instances.some((inst) => inst.formulaId === f.id)
+                      ) && (
+                        <Button
+                          variant="outline"
+                          onClick={handleLoadCanonical}
+                          className="w-full gap-1.5"
+                        >
+                          <Sparkles className="size-4" />
+                          <span>Dodaj wszystkie na stół</span>
+                        </Button>
+                      )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -710,7 +815,7 @@ export function ModelingLab({
         ].join(" ")}
       >
         <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs text-[16px]">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm text-[16px]">
             <span>
               Karty na stole: <span className="font-semibold">{instances.length}</span>
             </span>
@@ -728,6 +833,28 @@ export function ModelingLab({
             <span>Dodaj wzór na stół</span>
           </Button>
         </div>
+
+        {instances.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+            <div className="pointer-events-auto max-w-md rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-6 text-center shadow-sm space-y-3">
+              <div className="font-semibold text-[16px] text-[#111111]">
+                Pusty stół modelowania
+              </div>
+              <p className="text-[16px] text-[#666664] leading-relaxed">
+                Rozkmiń z treści zadania, jakich wzorów potrzebujesz i dodaj je na
+                stół. Jeśli utkniesz, odkryj wskazówkę lub podpowiedź wzoru po
+                lewej.
+              </p>
+              <Button
+                onClick={() => setPickerOpen(true)}
+                className="gap-1.5"
+              >
+                <Plus className="size-4" />
+                <span>Dodaj wzór na stół</span>
+              </Button>
+            </div>
+          </div>
+        )}
 
         <ReactFlow
           nodes={flowNodes}

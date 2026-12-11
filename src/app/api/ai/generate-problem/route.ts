@@ -19,6 +19,7 @@ const RequestSchema = z.object({
     .optional()
     .default("inżynierski"),
   domainFilter: z.string().optional(),
+  blindSelection: z.boolean().optional().default(false),
 });
 
 interface AIProblemPayload {
@@ -101,10 +102,15 @@ Zwróć wyłącznie czysty JSON o strukturze:
 
     const userPrompt =
       body.mode === "forward"
-        ? `Tryb: FORWARD (zadanie na podstawie wybranych wzorów).
+        ? `Tryb: ${body.blindSelection ? "RANDOM CHALLENGE (zadanie z nieujawnionymi wzorami — użytkownik sam musi odgadnąć potrzebne równania)" : "FORWARD (zadanie na podstawie wybranych wzorów)"}.
 Poziom trudności: ${body.difficulty}.
-Użytkownik wybrał następujące wzory — zadanie MUSI wymagać ich połączenia w logiczny model obliczeniowy:
+Zadanie MUSI wymagać połączenia poniższych wzorów w logiczny model obliczeniowy:
 ${selectedDetail}
+${
+  body.blindSelection
+    ? "\nBARDZO WAŻNE: W treści zadania (statement) NIE podawaj nazw wzorów, praw fizycznych ani równań — opisz wyłącznie sytuację fizyczną i dane liczbowe tak, aby użytkownik sam rozkminił, jakich wzorów użyć. W polu hints przygotuj 2–3 stopniowe wskazówki naprowadzające."
+    : ""
+}
 
 Pełny katalog dostępnych wzorów (dla alternativePaths):
 ${catalog}`

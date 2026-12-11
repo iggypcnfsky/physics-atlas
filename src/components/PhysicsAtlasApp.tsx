@@ -129,6 +129,7 @@ function AtlasWorkspace() {
     null | "forward" | "reverse" | "random"
   >(null);
   const generating = generatingMode !== null;
+  const [modelingStartEmpty, setModelingStartEmpty] = useState(false);
   const [evaluatingStage1, setEvaluatingStage1] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
@@ -329,6 +330,7 @@ function AtlasWorkspace() {
           mode: mode === "reverse" ? "reverse" : "forward",
           selectedFormulaIds: formulaIds,
           difficulty: "inżynierski",
+          blindSelection: mode === "random",
         }),
       });
 
@@ -351,14 +353,17 @@ function AtlasWorkspace() {
       );
 
       if (mode === "random") {
-        setSelectedIds(formulaIds);
+        setSelectedIds([]);
         setFocusedId(null);
+        setModelingStartEmpty(true);
         setScreen("modeling");
       } else if (mode === "forward") {
-        // In Forward mode, user already chose formulas; take them straight to Modeling Lab or keep on map
+        // In Forward mode, user already chose formulas; take them straight to Modeling Lab
+        setModelingStartEmpty(false);
         setScreen("modeling");
       } else {
         // In Reverse Game Mode, clear selections so user must identify formulas on the map
+        setModelingStartEmpty(false);
         setSelectedIds([]);
         setScreen("atlas");
       }
@@ -453,9 +458,13 @@ function AtlasWorkspace() {
     return (
       <div className="h-screen w-screen overflow-hidden flex flex-col">
         <ModelingLab
+          key={activeProblem.id}
           problem={activeProblem}
+          startEmpty={modelingStartEmpty}
           initialFormulaIds={
-            selectedIds.length > 0
+            modelingStartEmpty
+              ? []
+              : selectedIds.length > 0
               ? selectedIds
               : activeProblem.canonicalFormulaIds
           }
@@ -773,7 +782,10 @@ function AtlasWorkspace() {
               </span>
             </Button>
             <Button
-              onClick={() => setScreen("modeling")}
+              onClick={() => {
+                setModelingStartEmpty(false);
+                setScreen("modeling");
+              }}
               className="w-full gap-1.5"
             >
               <span>Przejdź do stołu modelowania</span>
@@ -990,6 +1002,7 @@ function AtlasWorkspace() {
           setStage1Eval(null);
           setHintsShown(0);
           setSelectedIds([]);
+          setModelingStartEmpty(false);
           setScreen("atlas");
         }}
       />
