@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useState } from "react";
 import {
   Handle,
   Position,
@@ -42,13 +42,12 @@ export type PendingLinkSource = {
   symbolLatex: string;
 };
 
-export type ModelingNodeData = {
-  instance: ModelingNodeInstance;
-  indexInDomain: number;
-  evaluated?: EvaluatedModelingNode;
-  isFinalNode: boolean;
+export interface ModelingCanvasContextValue {
+  instancesById: Record<string, ModelingNodeInstance>;
+  evaluatedById: Record<string, EvaluatedModelingNode>;
+  finalNodeId: string | null;
   pendingSource: PendingLinkSource | null;
-  outgoingCounts: Record<string, number>;
+  outgoingCountsByNode: Record<string, Record<string, number>>;
   onChangeTargetVar: (instanceId: string, varId: string) => void;
   onChangeManualSI: (
     instanceId: string,
@@ -75,36 +74,54 @@ export type ModelingNodeData = {
     targetVar: string,
     sourceFormulaId: string
   ) => void;
+}
+
+export const ModelingCanvasContext =
+  createContext<ModelingCanvasContextValue | null>(null);
+
+const EMPTY_COUNTS: Record<string, number> = {};
+
+export type ModelingNodeData = {
+  instanceId: string;
 };
 
 export type ModelingFlowNode = Node<ModelingNodeData, "modelingFormula">;
 
 function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
-  const {
-    instance,
-    indexInDomain,
-    evaluated,
-    isFinalNode,
-    pendingSource,
-    outgoingCounts,
-  } = data;
-
+  const ctx = useContext(ModelingCanvasContext);
   const updateNodeInternals = useUpdateNodeInternals();
-  const formula = FORMULA_MAP[instance.formulaId];
   const [unitIndices, setUnitIndices] = useState<Record<string, number>>({});
   const [swapMenuVar, setSwapMenuVar] = useState<string | null>(null);
 
-  const subsKey = JSON.stringify(instance.substitutions ?? null);
+  const instance = ctx?.instancesById[data.instanceId];
+  const formula = instance ? FORMULA_MAP[instance.formulaId] : undefined;
+  const evaluated = instance ? ctx?.evaluatedById[instance.instanceId] : undefined;
+  const isFinalNode = Boolean(
+    instance && ctx?.finalNodeId === instance.instanceId
+  );
+  const pendingSource = ctx?.pendingSource ?? null;
+  const outgoingCounts =
+    (instance && ctx?.outgoingCountsByNode[instance.instanceId]) ||
+    EMPTY_COUNTS;
+  const indexInDomain = instance
+    ? (ATLAS_LAYOUT.positions[instance.formulaId]?.indexInDomain ?? 0)
+    : 0;
+
+  const subsKey = JSON.stringify(instance?.substitutions ?? null);
   const hasEvalError = Boolean(evaluated?.error);
+  const targetVar = instance?.targetVar ?? "";
+  const formulaId = instance?.formulaId ?? "";
 
   useEffect(() => {
+    if (!instance) return;
     updateNodeInternals(id);
     const raf = requestAnimationFrame(() => updateNodeInternals(id));
     return () => cancelAnimationFrame(raf);
   }, [
     id,
-    instance.formulaId,
-    instance.targetVar,
+    instance,
+    formulaId,
+    targetVar,
     subsKey,
     swapMenuVar,
     hasEvalError,
@@ -113,12 +130,12 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
 
   const gradient = useMemo(() => {
     if (!formula) {
-      return getFormulaGradient("kinematics", instance.formulaId, 0);
+      return getFormulaGradient("kinematics", formulaId || "default", 0);
     }
     return getFormulaGradient(formula.domainId, formula.id, indexInDomain);
-  }, [formula, instance.formulaId, indexInDomain]);
+  }, [formula, formulaId, indexInDomain]);
 
-  if (!formula) return null;
+  if (!ctx || !instance || !formula) return null;
 
   const displayLatex = getSubstitutedFormLatex(
     formula,
@@ -183,7 +200,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
         borderColor: isFinalNode ? "#111111" : gradient.borderColor,
       }}
       className={[
-        "relative min-w-[380px] w-max rounded-2xl border shadow-[0_4px_16px_rgba(17,17,17,0.08)] transition-all select-none",
+        "relative min-w-[380px] w-max rounded-2xl border shadow-[0_4px_16px_rgba(17,17,17,0.08)] select-none",
         isFinalNode
           ? "ring-2 ring-[#111111] ring-offset-2 ring-offset-[#ECECEB]"
           : "",
@@ -198,7 +215,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
         <div className="nodrag nopan flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => data.onSetFinalNode(instance.instanceId)}
+            onClick={() => ctx.onSetFinalNode(instance.instanceId)}
             style={{
               backgroundColor: isFinalNode
                 ? gradient.ink
@@ -216,7 +233,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
           </button>
           <button
             type="button"
-            onClick={() => data.onDuplicate(instance.instanceId)}
+            onClick={() => ctx.onDuplicate(instance.instanceId)}
             style={{ backgroundColor: gradient.surfaceOverlay }}
             className="inline-flex size-7 items-center justify-center rounded-md cursor-pointer hover:opacity-80"
             title="Duplikuj kartę (np. dla drugiego ciała lub stanu)"
@@ -225,7 +242,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
           </button>
           <button
             type="button"
-            onClick={() => data.onRemove(instance.instanceId)}
+            onClick={() => ctx.onRemove(instance.instanceId)}
             style={{ backgroundColor: gradient.surfaceOverlay }}
             className="inline-flex size-7 items-center justify-center rounded-md cursor-pointer hover:opacity-80"
             title="Usuń ze stołu modelowania"
@@ -250,7 +267,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                 <button
                   type="button"
                   onClick={() =>
-                    data.onSubstituteVar(instance.instanceId, chip.varId, null)
+                    ctx.onSubstituteVar(instance.instanceId, chip.varId, null)
                   }
                   className="cursor-pointer opacity-75 hover:opacity-100"
                   title="Przywróć oryginalną zmienną"
@@ -287,7 +304,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                     type="button"
                     onClick={() => {
                       setSwapMenuVar(null);
-                      data.onChangeTargetVar(instance.instanceId, v.id);
+                      ctx.onChangeTargetVar(instance.instanceId, v.id);
                     }}
                     style={{
                       backgroundColor: active
@@ -334,7 +351,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                   key={sub.id}
                   type="button"
                   onClick={() => {
-                    data.onSubstituteVar(
+                    ctx.onSubstituteVar(
                       instance.instanceId,
                       targetVarDef.id,
                       sub.id
@@ -355,7 +372,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                 <button
                   type="button"
                   onClick={() => {
-                    data.onSubstituteVar(
+                    ctx.onSubstituteVar(
                       instance.instanceId,
                       targetVarDef.id,
                       null
@@ -476,7 +493,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                       <button
                         type="button"
                         onClick={() =>
-                          data.onCompleteLinkTo(instance.instanceId, v.id)
+                          ctx.onCompleteLinkTo(instance.instanceId, v.id)
                         }
                         className="inline-flex items-center gap-1 rounded-md bg-[#111111] text-[#FFFFFF] px-2 py-0.5 text-[16px] cursor-pointer"
                       >
@@ -496,7 +513,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                         <button
                           type="button"
                           onClick={() =>
-                            data.onUnlinkVar(instance.instanceId, v.id)
+                            ctx.onUnlinkVar(instance.instanceId, v.id)
                           }
                           className="cursor-pointer opacity-75 hover:opacity-100"
                           title="Odepnij połączenie"
@@ -525,7 +542,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                               meta.unitFamily,
                               uIdx
                             );
-                            data.onChangeManualSI(
+                            ctx.onChangeManualSI(
                               instance.instanceId,
                               v.id,
                               nextSI
@@ -563,7 +580,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                       <button
                         type="button"
                         onClick={() =>
-                          data.onStartLinkFrom(
+                          ctx.onStartLinkFrom(
                             instance.instanceId,
                             v.id,
                             meta.symbolLatex
@@ -605,7 +622,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                               key={sub.id}
                               type="button"
                               onClick={() => {
-                                data.onSubstituteVar(
+                                ctx.onSubstituteVar(
                                   instance.instanceId,
                                   v.id,
                                   sub.id
@@ -626,7 +643,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                             <button
                               type="button"
                               onClick={() => {
-                                data.onSubstituteVar(
+                                ctx.onSubstituteVar(
                                   instance.instanceId,
                                   v.id,
                                   null
@@ -659,7 +676,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                                 key={pf.id}
                                 type="button"
                                 onClick={() => {
-                                  data.onSpawnAndLinkFormula(
+                                  ctx.onSpawnAndLinkFormula(
                                     instance.instanceId,
                                     v.id,
                                     pf.id
@@ -734,7 +751,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
         <button
           type="button"
           onClick={() =>
-            data.onStartLinkFrom(
+            ctx.onStartLinkFrom(
               instance.instanceId,
               undefined,
               targetMeta?.symbolLatex ?? instance.targetVar

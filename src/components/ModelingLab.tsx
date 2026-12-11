@@ -7,10 +7,10 @@ import {
   EdgeLabelRenderer,
   ReactFlow,
   getBezierPath,
+  useNodesState,
   type Connection,
   type Edge,
   type EdgeProps,
-  type OnNodesChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import {
@@ -39,7 +39,9 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Latex } from "@/components/Latex";
 import {
+  ModelingCanvasContext,
   ModelingNode,
+  type ModelingCanvasContextValue,
   type ModelingFlowNode,
   type PendingLinkSource,
 } from "@/components/ModelingNode";
@@ -133,6 +135,16 @@ function ModelingEdgeComponent({
 
 const nodeTypes = { modelingFormula: ModelingNode };
 const edgeTypes = { modelingEdge: ModelingEdgeComponent };
+const FIT_VIEW_OPTIONS = { padding: 0.25 };
+
+function toFlowNode(inst: ModelingNodeInstance): ModelingFlowNode {
+  return {
+    id: inst.instanceId,
+    type: "modelingFormula",
+    position: inst.position,
+    data: { instanceId: inst.instanceId },
+  };
+}
 
 interface ModelingLabProps {
   problem: GeneratedProblem;
@@ -168,22 +180,32 @@ export function ModelingLab({
     ModelingFlowEdge
   > | null>(null);
 
-  const [revealedSolution, setRevealedSolution] =
-    useState<BuiltSolution | null>(() =>
-      autoRevealSolution ? buildProblemSolution(problem) : null
-    );
-
-  const [instances, setInstances] = useState<ModelingNodeInstance[]>(() => {
+  const [initialState] = useState(() => {
     if (autoRevealSolution) {
-      return buildProblemSolution(problem).instances;
+      const built = buildProblemSolution(problem);
+      return {
+        revealedSolution: built as BuiltSolution | null,
+        instances: built.instances,
+        flowNodes: built.instances.map(toFlowNode),
+        links: built.links,
+        finalNodeId: built.finalNodeId,
+      };
     }
-    if (startEmpty) return [];
+    if (startEmpty) {
+      return {
+        revealedSolution: null as BuiltSolution | null,
+        instances: [] as ModelingNodeInstance[],
+        flowNodes: [] as ModelingFlowNode[],
+        links: [] as VariableLink[],
+        finalNodeId: null as string | null,
+      };
+    }
     const seedIds =
       initialFormulaIds.length > 0
         ? initialFormulaIds
         : problem.canonicalFormulaIds.slice(0, 2);
 
-    return seedIds
+    const seededInstances: ModelingNodeInstance[] = seedIds
       .filter((id) => Boolean(FORMULA_MAP[id]))
       .map((formulaId, idx) => {
         const f = FORMULA_MAP[formulaId];
@@ -198,15 +220,28 @@ export function ModelingLab({
           },
         };
       });
+
+    return {
+      revealedSolution: null as BuiltSolution | null,
+      instances: seededInstances,
+      flowNodes: seededInstances.map(toFlowNode),
+      links: [] as VariableLink[],
+      finalNodeId:
+        seededInstances[seededInstances.length - 1]?.instanceId ?? null,
+    };
   });
 
-  const [links, setLinks] = useState<VariableLink[]>(() =>
-    autoRevealSolution ? buildProblemSolution(problem).links : []
+  const [revealedSolution, setRevealedSolution] = useState<BuiltSolution | null>(
+    initialState.revealedSolution
   );
-  const [finalNodeId, setFinalNodeId] = useState<string | null>(() =>
-    autoRevealSolution
-      ? buildProblemSolution(problem).finalNodeId
-      : instances[instances.length - 1]?.instanceId ?? null
+  const [instances, setInstances] = useState<ModelingNodeInstance[]>(
+    initialState.instances
+  );
+  const [flowNodes, setFlowNodes, onFlowNodesChange] =
+    useNodesState<ModelingFlowNode>(initialState.flowNodes);
+  const [links, setLinks] = useState<VariableLink[]>(initialState.links);
+  const [finalNodeId, setFinalNodeId] = useState<string | null>(
+    initialState.finalNodeId
   );
   const [pendingSource, setPendingSource] = useState<PendingLinkSource | null>(
     null
@@ -239,23 +274,9 @@ export function ModelingLab({
     ? evaluationGraph.nodes[finalNodeId]?.outputSI ?? null
     : null;
 
-  const handleNodesChange: OnNodesChange<ModelingFlowNode> = useCallback(
-    (changes) => {
-      const posUpdates = changes.getByType("position");
-      if (posUpdates.length === 0) return;
-      setInstances((prev) => {
-        let updated = prev;
-        for (const ch of posUpdates) {
-          if (ch.position) {
-            updated = updated.map((inst) =>
-              inst.instanceId === ch.id
-                ? { ...inst, position: ch.position! }
-                : inst
-            );
-          }
-        }
-        return updated;
-      });
+  const handleInit = useCallback(
+    (inst: ReactFlowInstance<ModelingFlowNode, ModelingFlowEdge>) => {
+      rfInstanceRef.current = inst;
     },
     []
   );
@@ -294,33 +315,40 @@ export function ModelingLab({
     []
   );
 
-  const handleDuplicate = useCallback((instanceId: string) => {
-    setInstances((prev) => {
-      const src = prev.find((i) => i.instanceId === instanceId);
-      if (!src) return prev;
+  const handleDuplicate = useCallback(
+    (instanceId: string) => {
+      const src = instances.find((i) => i.instanceId === instanceId);
+      if (!src) return;
+      const livePos =
+        rfInstanceRef.current?.getNode(instanceId)?.position ?? src.position;
       const newId = `mod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      return [
-        ...prev,
-        {
-          ...src,
-          instanceId: newId,
-          manualSI: { ...src.manualSI },
-          position: { x: src.position.x + 40, y: src.position.y + 40 },
-        },
-      ];
-    });
-  }, []);
+      const nextInst: ModelingNodeInstance = {
+        ...src,
+        instanceId: newId,
+        manualSI: { ...src.manualSI },
+        substitutions: src.substitutions ? { ...src.substitutions } : undefined,
+        position: { x: livePos.x + 40, y: livePos.y + 40 },
+      };
+      setInstances((prev) => [...prev, nextInst]);
+      setFlowNodes((prev) => [...prev, toFlowNode(nextInst)]);
+    },
+    [instances, setFlowNodes]
+  );
 
-  const handleRemove = useCallback((instanceId: string) => {
-    setInstances((prev) => prev.filter((i) => i.instanceId !== instanceId));
-    setLinks((prev) =>
-      prev.filter(
-        (l) => l.sourceNodeId !== instanceId && l.targetNodeId !== instanceId
-      )
-    );
-    setFinalNodeId((curr) => (curr === instanceId ? null : curr));
-    setPendingSource((curr) => (curr?.nodeId === instanceId ? null : curr));
-  }, []);
+  const handleRemove = useCallback(
+    (instanceId: string) => {
+      setInstances((prev) => prev.filter((i) => i.instanceId !== instanceId));
+      setFlowNodes((prev) => prev.filter((n) => n.id !== instanceId));
+      setLinks((prev) =>
+        prev.filter(
+          (l) => l.sourceNodeId !== instanceId && l.targetNodeId !== instanceId
+        )
+      );
+      setFinalNodeId((curr) => (curr === instanceId ? null : curr));
+      setPendingSource((curr) => (curr?.nodeId === instanceId ? null : curr));
+    },
+    [setFlowNodes]
+  );
 
   const handleStartLinkFrom = useCallback(
     (instanceId: string, sourceVar?: string, symbolLatex?: string) => {
@@ -514,50 +542,53 @@ export function ModelingLab({
         exactMatch?.id ?? familyMatch?.id ?? srcFormula.defaultTarget;
 
       const newId = `mod-${crypto.randomUUID().slice(0, 8)}`;
-      const basePos = tgtInst?.position ?? { x: 460, y: 120 };
-
-      setInstances((prev) => [
-        ...prev,
-        {
-          instanceId: newId,
-          formulaId: sourceFormulaId,
-          targetVar: chosenTargetVar,
-          manualSI: getDefaultSIValues(srcFormula),
-          position: {
-            x: Math.max(20, basePos.x - 430),
-            y: basePos.y + ((prev.length % 2) === 0 ? 0 : 40),
-          },
+      const basePos =
+        rfInstanceRef.current?.getNode(targetInstanceId)?.position ??
+        tgtInst?.position ?? { x: 460, y: 120 };
+      const nextInst: ModelingNodeInstance = {
+        instanceId: newId,
+        formulaId: sourceFormulaId,
+        targetVar: chosenTargetVar,
+        manualSI: getDefaultSIValues(srcFormula),
+        position: {
+          x: Math.max(20, basePos.x - 430),
+          y: basePos.y + ((instances.length % 2) === 0 ? 0 : 40),
         },
-      ]);
+      };
+
+      setInstances((prev) => [...prev, nextInst]);
+      setFlowNodes((prev) => [...prev, toFlowNode(nextInst)]);
       createLink(newId, targetInstanceId, targetVar);
       setTimeout(() => {
         rfInstanceRef.current?.fitView({ duration: 300, padding: 0.22 });
       }, 50);
     },
-    [instances, createLink]
+    [instances, createLink, setFlowNodes]
   );
 
-  const handleAddFormula = useCallback((formulaId: string) => {
-    const f = FORMULA_MAP[formulaId];
-    if (!f) return;
-    const newId = `mod-${crypto.randomUUID().slice(0, 8)}`;
-    setInstances((prev) => [
-      ...prev,
-      {
+  const handleAddFormula = useCallback(
+    (formulaId: string) => {
+      const f = FORMULA_MAP[formulaId];
+      if (!f) return;
+      const newId = `mod-${crypto.randomUUID().slice(0, 8)}`;
+      const nextInst: ModelingNodeInstance = {
         instanceId: newId,
         formulaId,
         targetVar: f.defaultTarget,
         manualSI: getDefaultSIValues(f),
         position: {
-          x: 120 + (prev.length % 3) * 380,
-          y: 120 + Math.floor(prev.length / 3) * 320,
+          x: 120 + (instances.length % 3) * 380,
+          y: 120 + Math.floor(instances.length / 3) * 320,
         },
-      },
-    ]);
-    setFinalNodeId((curr) => curr ?? newId);
-    setPickerOpen(false);
-    setPickerQuery("");
-  }, []);
+      };
+      setInstances((prev) => [...prev, nextInst]);
+      setFlowNodes((prev) => [...prev, toFlowNode(nextInst)]);
+      setFinalNodeId((curr) => curr ?? newId);
+      setPickerOpen(false);
+      setPickerQuery("");
+    },
+    [instances.length, setFlowNodes]
+  );
 
   const handleLoadCanonical = () => {
     const nextInstances = problem.canonicalFormulaIds
@@ -576,6 +607,7 @@ export function ModelingLab({
         };
       });
     setInstances(nextInstances);
+    setFlowNodes(nextInstances.map(toFlowNode));
     setLinks([]);
     setFinalNodeId(nextInstances[nextInstances.length - 1]?.instanceId ?? null);
   };
@@ -601,6 +633,7 @@ export function ModelingLab({
     });
     const merged = [...instances, ...added];
     setInstances(merged);
+    setFlowNodes((prev) => [...prev, ...added.map(toFlowNode)]);
     if (!finalNodeId) {
       setFinalNodeId(merged[merged.length - 1]?.instanceId ?? null);
     }
@@ -612,6 +645,7 @@ export function ModelingLab({
   const handleApplyFullSolution = () => {
     const built = buildProblemSolution(problem);
     setInstances(built.instances);
+    setFlowNodes(built.instances.map(toFlowNode));
     setLinks(built.links);
     setFinalNodeId(built.finalNodeId);
     setRevealedSolution(built);
@@ -697,34 +731,31 @@ export function ModelingLab({
     return counts;
   }, [links, instances]);
 
-  const flowNodes: ModelingFlowNode[] = useMemo(
-    () =>
-      instances.map((inst) => ({
-        id: inst.instanceId,
-        type: "modelingFormula",
-        position: inst.position,
-        data: {
-          instance: inst,
-          indexInDomain:
-            ATLAS_LAYOUT.positions[inst.formulaId]?.indexInDomain ?? 0,
-          evaluated: evaluationGraph.nodes[inst.instanceId],
-          isFinalNode: finalNodeId === inst.instanceId,
-          pendingSource,
-          outgoingCounts: outgoingCountsByNode[inst.instanceId] ?? {},
-          onChangeTargetVar: handleChangeTargetVar,
-          onChangeManualSI: handleChangeManualSI,
-          onDuplicate: handleDuplicate,
-          onRemove: handleRemove,
-          onSetFinalNode: setFinalNodeId,
-          onStartLinkFrom: handleStartLinkFrom,
-          onCompleteLinkTo: handleCompleteLinkTo,
-          onUnlinkVar: handleUnlinkVar,
-          onSubstituteVar: handleSubstituteVar,
-          onSpawnAndLinkFormula: handleSpawnAndLinkFormula,
-        },
-      })),
+  const instancesById = useMemo(
+    () => Object.fromEntries(instances.map((inst) => [inst.instanceId, inst])),
+    [instances]
+  );
+
+  const modelingContextValue: ModelingCanvasContextValue = useMemo(
+    () => ({
+      instancesById,
+      evaluatedById: evaluationGraph.nodes,
+      finalNodeId,
+      pendingSource,
+      outgoingCountsByNode,
+      onChangeTargetVar: handleChangeTargetVar,
+      onChangeManualSI: handleChangeManualSI,
+      onDuplicate: handleDuplicate,
+      onRemove: handleRemove,
+      onSetFinalNode: setFinalNodeId,
+      onStartLinkFrom: handleStartLinkFrom,
+      onCompleteLinkTo: handleCompleteLinkTo,
+      onUnlinkVar: handleUnlinkVar,
+      onSubstituteVar: handleSubstituteVar,
+      onSpawnAndLinkFormula: handleSpawnAndLinkFormula,
+    }),
     [
-      instances,
+      instancesById,
       evaluationGraph.nodes,
       finalNodeId,
       pendingSource,
@@ -1422,33 +1453,36 @@ export function ModelingLab({
           </div>
         )}
 
-        <ReactFlow
-          nodes={flowNodes}
-          edges={flowEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          className="light"
-          onInit={(inst) => {
-            rfInstanceRef.current = inst;
-          }}
-          onNodesChange={handleNodesChange}
-          onConnect={handleConnect}
-          connectionRadius={32}
-          fitView
-          fitViewOptions={{ padding: 0.25 }}
-          minZoom={0.35}
-          maxZoom={1.6}
-          panOnScrollSpeed={1.35}
-          zoomOnDoubleClick={false}
-        >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={40}
-            size={3.2}
-            color="#A8A8A2"
-            bgColor="#ECECEB"
-          />
-        </ReactFlow>
+        <ModelingCanvasContext.Provider value={modelingContextValue}>
+          <ReactFlow
+            nodes={flowNodes}
+            edges={flowEdges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            className="light"
+            onInit={handleInit}
+            onNodesChange={onFlowNodesChange}
+            onConnect={handleConnect}
+            connectionRadius={32}
+            fitView
+            fitViewOptions={FIT_VIEW_OPTIONS}
+            minZoom={0.35}
+            maxZoom={1.6}
+            panOnScrollSpeed={1.35}
+            elementsSelectable={false}
+            elevateNodesOnSelect={false}
+            autoPanOnNodeFocus={false}
+            zoomOnDoubleClick={false}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={40}
+              size={3.2}
+              color="#A8A8A2"
+              bgColor="#ECECEB"
+            />
+          </ReactFlow>
+        </ModelingCanvasContext.Provider>
       </div>
 
       {/* Add Formula Modal */}
