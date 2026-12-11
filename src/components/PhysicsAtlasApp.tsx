@@ -740,9 +740,9 @@ function AtlasWorkspace() {
 
       {/* Main Desktop/Mobile Canvas OR Mobile List Fallback */}
       {mobileView === "list" ? (
-        <div className="md:hidden h-full pt-18 pb-24 px-3 overflow-y-auto space-y-5">
+        <div className="md:hidden h-full pt-18 pb-24 px-3 overflow-y-auto overscroll-contain bg-transparent space-y-5">
           {/* Horizontal domain filter pills on mobile */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-3 px-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto bg-transparent pb-1 -mx-3 px-3">
             <button
               type="button"
               onClick={() => setMobileDomainFilter("all")}

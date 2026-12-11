@@ -73,6 +73,43 @@
   }
 }
 
+/* Transparent scrollbar tracks globally (vertical & horizontal, mobile + desktop) */
+* {
+  scrollbar-color: rgba(17, 17, 17, 0.22) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track-piece,
+*::-webkit-scrollbar-corner {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(17, 17, 17, 0.22);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(17, 17, 17, 0.38);
+}
+
+/* On small mobile screens keep horizontal pill bars and vertical lists ultra-clean with transparent tracks */
+@media (max-width: 767px) {
+  *::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+    background: transparent;
+  }
+}
+
 /* Formula typography: 2.25x larger than 16px UI chrome, crisp mathematical kerning */
 .formula-display {
   font-size: 36px;

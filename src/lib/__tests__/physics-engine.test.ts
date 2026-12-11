@@ -10,6 +10,7 @@ import { ATLAS_LAYOUT } from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
 import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
 import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
+import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import type { UnitFamily } from "@/types/physics";
 
 describe("Physics Formula Catalog & Algebraic Consistency", () => {
@@ -205,5 +206,127 @@ describe("Modeling Graph Solver", () => {
 
     expect(result.hasCycle).toBe(true);
     expect(result.cycleNodeIds).toEqual(["a", "b"]);
+  });
+});
+
+describe("Custom Formula Animations (78 unique renderers)", () => {
+  it("provides 78 unique custom renderers with finite canvas geometry on desktop and mobile", () => {
+    const renderers = FORMULAS.map((f) => FORMULA_SCENE_RENDERERS[f.id]);
+    for (let i = 0; i < FORMULAS.length; i++) {
+      expect(
+        typeof renderers[i],
+        `missing renderer for ${FORMULAS[i].id}`
+      ).toBe("function");
+    }
+
+    const uniqueFns = new Set(renderers);
+    expect(uniqueFns.size).toBe(FORMULAS.length);
+
+    const numericChecks = new Set([
+      "moveTo",
+      "lineTo",
+      "arc",
+      "ellipse",
+      "fillRect",
+      "strokeRect",
+      "roundRect",
+      "quadraticCurveTo",
+      "bezierCurveTo",
+      "createLinearGradient",
+      "translate",
+      "rotate",
+    ]);
+
+    for (const f of FORMULAS) {
+      const siValues = getDefaultSIValues(f);
+      const renderer = FORMULA_SCENE_RENDERERS[f.id];
+
+      for (const [w, h] of [
+        [596, 246],
+        [340, 220],
+      ] as const) {
+        for (const t of [0.4, 1.9]) {
+          let ops = 0;
+          const ctxMock = new Proxy(
+            {
+              strokeStyle: "#111111",
+              fillStyle: "#111111",
+              lineWidth: 1,
+              lineCap: "round",
+              lineJoin: "round",
+              font: "12px serif",
+              globalAlpha: 1,
+              textAlign: "left",
+              save: () => {},
+              restore: () => {},
+              beginPath: () => {
+                ops++;
+              },
+              closePath: () => {},
+              stroke: () => {
+                ops++;
+              },
+              fill: () => {
+                ops++;
+              },
+              setLineDash: () => {},
+              clearRect: () => {},
+              fillText: (_txt: string, x: number, y: number) => {
+                expect(
+                  Number.isFinite(x) && Number.isFinite(y),
+                  `${f.id} fillText non-finite at (${x},${y})`
+                ).toBe(true);
+                ops++;
+              },
+              createLinearGradient: (
+                x0: number,
+                y0: number,
+                x1: number,
+                y1: number
+              ) => {
+                expect(
+                  [x0, y0, x1, y1].every(Number.isFinite),
+                  `${f.id} gradient non-finite`
+                ).toBe(true);
+                return { addColorStop: () => {} };
+              },
+            } as Record<string, unknown>,
+            {
+              get(target, prop: string) {
+                if (prop in target) return target[prop];
+                return (...args: unknown[]) => {
+                  ops++;
+                  if (numericChecks.has(prop)) {
+                    for (const arg of args) {
+                      if (typeof arg === "number") {
+                        expect(
+                          Number.isFinite(arg),
+                          `${f.id}.${prop} produced non-finite number`
+                        ).toBe(true);
+                      }
+                    }
+                  }
+                };
+              },
+            }
+          ) as unknown as CanvasRenderingContext2D;
+
+          renderer({
+            ctx: ctxMock,
+            w,
+            h,
+            t,
+            siValues,
+            ink: "#111111",
+            inkMuted: "#555555",
+            cx: w * 0.5,
+            cy: h * 0.5,
+            unit: Math.min(w, h),
+          });
+
+          expect(ops, `${f.id} drew too few ops (${ops})`).toBeGreaterThan(5);
+        }
+      }
+    }
   });
 });
