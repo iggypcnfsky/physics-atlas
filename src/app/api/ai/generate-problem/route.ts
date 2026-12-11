@@ -9,7 +9,11 @@ import {
   checkServerRateLimit,
   resolveOpenRouterAuth,
 } from "@/lib/openrouter";
-import type { DomainId, GeneratedProblem } from "@/types/physics";
+import type {
+  DomainId,
+  GeneratedProblem,
+  SolutionStepBlueprint,
+} from "@/types/physics";
 
 const RequestSchema = z.object({
   mode: z.enum(["forward", "reverse"]),
@@ -32,6 +36,7 @@ interface AIProblemPayload {
   alternativePaths: string[][];
   hints: string[];
   solutionSummary: string;
+  solutionSteps?: SolutionStepBlueprint[];
 }
 
 export async function POST(req: NextRequest) {
@@ -90,8 +95,25 @@ Zwróć wyłącznie czysty JSON o strukturze:
   "canonicalFormulaIds": ["id-1", "id-2"],
   "alternativePaths": [["id-3"]],
   "hints": ["wskazówka 1 bez zdradzania pełnego rozwiązania", "wskazówka 2 kierująca na modelowanie"],
-  "solutionSummary": "zwięzłe rozwiązanie krok po kroku z podstawieniem liczb i wynikiem końcowym"
-}`;
+  "solutionSummary": "zwięzłe rozwiązanie krok po kroku z podstawieniem liczb i wynikiem końcowym",
+  "solutionSteps": [
+    {
+      "formulaId": "id-1",
+      "targetVar": "nazwa_zmiennej_wyznaczanej_z_katalogu",
+      "inputsSI": {"inna_zmienna": 10},
+      "linksFrom": [],
+      "explanation": "Krok 1: Krótkie wyjaśnienie po polsku co i z jakich danych obliczamy."
+    },
+    {
+      "formulaId": "id-2",
+      "targetVar": "szukana_zmienna_koncowa",
+      "inputsSI": {"druga_zmienna": 5},
+      "linksFrom": [{"fromStepIndex": 0, "targetVar": "zmienna_przekazana_z_kroku_0"}],
+      "explanation": "Krok 2: Przekazujemy wynik z kroku 1 i obliczamy wynik końcowy."
+    }
+  ]
+}
+WAŻNE dla solutionSteps: używaj wyłącznie dokładnych id wzorów i id zmiennych z katalogu, wszystkie wartości w inputsSI muszą być liczbami w układzie SI (np. m/s zamiast km/h, K zamiast °C, kg zamiast g, rad zamiast stopni). Jeśli zmienna jest przekazana przez linksFrom z wcześniejszego kroku (indeks 0..N-1), podaj jej targetVar w linksFrom.`;
 
     const selectedDetail = validSelected
       .map((id) => {
@@ -148,6 +170,61 @@ ${catalog}`;
       .map((path) => path.filter((id) => Boolean(FORMULA_MAP[id])))
       .filter((path) => path.length > 0);
 
+    const sanitizedSteps: SolutionStepBlueprint[] = [];
+    if (Array.isArray(aiData.solutionSteps)) {
+      for (let idx = 0; idx < aiData.solutionSteps.length; idx++) {
+        const raw = aiData.solutionSteps[idx];
+        if (!raw || typeof raw.formulaId !== "string") continue;
+        const formula = FORMULA_MAP[raw.formulaId];
+        if (!formula) continue;
+        const targetVar =
+          typeof raw.targetVar === "string" && formula.forms[raw.targetVar]
+            ? raw.targetVar
+            : formula.defaultTarget;
+
+        const inputsSI: Record<string, number> = {};
+        if (raw.inputsSI && typeof raw.inputsSI === "object") {
+          for (const [k, v] of Object.entries(raw.inputsSI)) {
+            if (typeof v === "number" && Number.isFinite(v)) {
+              inputsSI[k] = v;
+            }
+          }
+        }
+
+        const linksFrom: { fromStepIndex: number; targetVar: string }[] = [];
+        if (Array.isArray(raw.linksFrom)) {
+          for (const lf of raw.linksFrom) {
+            if (
+              lf &&
+              typeof lf.fromStepIndex === "number" &&
+              Number.isInteger(lf.fromStepIndex) &&
+              lf.fromStepIndex >= 0 &&
+              lf.fromStepIndex < sanitizedSteps.length &&
+              typeof lf.targetVar === "string" &&
+              formula.variables.some((v) => v.id === lf.targetVar) &&
+              lf.targetVar !== targetVar
+            ) {
+              linksFrom.push({
+                fromStepIndex: lf.fromStepIndex,
+                targetVar: lf.targetVar,
+              });
+            }
+          }
+        }
+
+        sanitizedSteps.push({
+          formulaId: formula.id,
+          targetVar,
+          inputsSI,
+          linksFrom,
+          explanation:
+            typeof raw.explanation === "string" && raw.explanation.trim()
+              ? raw.explanation.trim()
+              : `Wyznacz ${targetVar} ze wzoru „${formula.name}”.`,
+        });
+      }
+    }
+
     const domainIds = Array.from(
       new Set(
         finalCanonical
@@ -174,6 +251,7 @@ ${catalog}`;
       alternativePaths: cleanAlternatives,
       hints: Array.isArray(aiData.hints) ? aiData.hints : [],
       solutionSummary: aiData.solutionSummary || "",
+      solutionSteps: sanitizedSteps.length > 0 ? sanitizedSteps : undefined,
       modelUsed: auth.model,
       createdAt: new Date().toISOString(),
     };
@@ -196,6 +274,7 @@ ${catalog}`;
           alternativePaths: problemRecord.alternativePaths,
           hints: problemRecord.hints,
           solutionSummary: problemRecord.solutionSummary,
+          solutionSteps: problemRecord.solutionSteps ?? null,
           modelUsed: problemRecord.modelUsed ?? auth.model,
         });
       }

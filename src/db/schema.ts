@@ -7,7 +7,12 @@ import {
   jsonb,
   timestamp,
 } from "drizzle-orm/pg-core";
-import type { DomainId, ModelingNodeInstance, VariableLink } from "@/types/physics";
+import type {
+  DomainId,
+  ModelingNodeInstance,
+  SolutionStepBlueprint,
+  VariableLink,
+} from "@/types/physics";
 
 export const problems = pgTable("problems", {
   id: text("id").primaryKey(),
@@ -31,6 +36,7 @@ export const problems = pgTable("problems", {
     .notNull(),
   hints: jsonb("hints").$type<string[]>().notNull(),
   solutionSummary: text("solution_summary").notNull(),
+  solutionSteps: jsonb("solution_steps").$type<SolutionStepBlueprint[] | null>(),
   modelUsed: text("model_used").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

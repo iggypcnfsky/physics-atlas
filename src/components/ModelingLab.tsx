@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -11,9 +11,11 @@ import {
   type Edge,
   type EdgeProps,
   type OnNodesChange,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import {
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
   Lightbulb,
   Loader2,
@@ -38,6 +40,10 @@ import { FORMULAS, FORMULA_MAP, getDefaultSIValues } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
 import { ATLAS_LAYOUT } from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
+import {
+  buildProblemSolution,
+  type BuiltSolution,
+} from "@/lib/solution-builder";
 import { formatPhysicsNumber } from "@/lib/units";
 import type {
   GeneratedProblem,
@@ -113,6 +119,7 @@ interface ModelingLabProps {
   problem: GeneratedProblem;
   initialFormulaIds: string[];
   startEmpty?: boolean;
+  autoRevealSolution?: boolean;
   openRouterKey: string;
   model: string;
   onBackToMap: () => void;
@@ -123,12 +130,26 @@ export function ModelingLab({
   problem,
   initialFormulaIds,
   startEmpty = false,
+  autoRevealSolution = false,
   openRouterKey,
   model,
   onBackToMap,
   onSaveAttempt,
 }: ModelingLabProps) {
+  const rfInstanceRef = useRef<ReactFlowInstance<
+    ModelingFlowNode,
+    ModelingFlowEdge
+  > | null>(null);
+
+  const [revealedSolution, setRevealedSolution] =
+    useState<BuiltSolution | null>(() =>
+      autoRevealSolution ? buildProblemSolution(problem) : null
+    );
+
   const [instances, setInstances] = useState<ModelingNodeInstance[]>(() => {
+    if (autoRevealSolution) {
+      return buildProblemSolution(problem).instances;
+    }
     if (startEmpty) return [];
     const seedIds =
       initialFormulaIds.length > 0
@@ -152,9 +173,13 @@ export function ModelingLab({
       });
   });
 
-  const [links, setLinks] = useState<VariableLink[]>([]);
-  const [finalNodeId, setFinalNodeId] = useState<string | null>(
-    () => instances[instances.length - 1]?.instanceId ?? null
+  const [links, setLinks] = useState<VariableLink[]>(() =>
+    autoRevealSolution ? buildProblemSolution(problem).links : []
+  );
+  const [finalNodeId, setFinalNodeId] = useState<string | null>(() =>
+    autoRevealSolution
+      ? buildProblemSolution(problem).finalNodeId
+      : instances[instances.length - 1]?.instanceId ?? null
   );
   const [pendingSourceNodeId, setPendingSourceNodeId] = useState<string | null>(
     null
@@ -162,15 +187,19 @@ export function ModelingLab({
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
-  const [hintsShown, setHintsShown] = useState(0);
-  const [formulaHintsShown, setFormulaHintsShown] = useState(0);
-  const [showSolution, setShowSolution] = useState(false);
+  const [hintsShown, setHintsShown] = useState(() =>
+    autoRevealSolution ? problem.hints.length : 0
+  );
+  const [formulaHintsShown, setFormulaHintsShown] = useState(() =>
+    autoRevealSolution ? problem.canonicalFormulaIds.length : 0
+  );
+  const [showSolution, setShowSolution] = useState(autoRevealSolution);
   const [manualAnswer, setManualAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [evaluation, setEvaluation] = useState<Stage2Evaluation | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"problem" | "canvas">(() =>
-    startEmpty ? "problem" : "canvas"
+    startEmpty || autoRevealSolution ? "problem" : "canvas"
   );
 
   const evaluationGraph = useMemo(
@@ -372,6 +401,19 @@ export function ModelingLab({
     setInstances(nextInstances);
     setLinks([]);
     setFinalNodeId(nextInstances[nextInstances.length - 1]?.instanceId ?? null);
+  };
+
+  const handleApplyFullSolution = () => {
+    const built = buildProblemSolution(problem);
+    setInstances(built.instances);
+    setLinks(built.links);
+    setFinalNodeId(built.finalNodeId);
+    setRevealedSolution(built);
+    setShowSolution(true);
+    setFormulaHintsShown(canonicalFormulas.length);
+    setTimeout(() => {
+      rfInstanceRef.current?.fitView({ duration: 350, padding: 0.22 });
+    }, 60);
   };
 
   const handleSubmit = async () => {
@@ -627,6 +669,19 @@ export function ModelingLab({
                     </span>
                   </Button>
                 )}
+              {hintsShown >= problem.hints.length && (
+                <Button
+                  onClick={handleApplyFullSolution}
+                  className="gap-1.5 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+                >
+                  <BookOpen className="size-4" />
+                  <span>
+                    {revealedSolution
+                      ? "Przeładuj rozwiązanie na stół"
+                      : "Pokaż rozwiązanie"}
+                  </span>
+                </Button>
+              )}
             </div>
 
             {(hintsShown > 0 || formulaHintsShown > 0) && (
@@ -721,6 +776,97 @@ export function ModelingLab({
                       )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {revealedSolution && (
+              <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3.5 space-y-3">
+                <div className="flex items-center gap-2 font-semibold text-[#111111]">
+                  <BookOpen className="size-4 shrink-0" />
+                  <span>Rozwiązanie krok po kroku</span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {revealedSolution.steps.map((step) => {
+                    const swatch = getFormulaGradient(
+                      step.domainId,
+                      step.formulaId,
+                      ATLAS_LAYOUT.positions[step.formulaId]?.indexInDomain ?? 0
+                    ).swatchHex;
+                    return (
+                      <div
+                        key={step.instanceId}
+                        className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3 space-y-2"
+                      >
+                        <div className="flex items-center gap-2 font-semibold text-[#111111]">
+                          <span
+                            className="size-2.5 rounded-full shrink-0 border border-black/15"
+                            style={{ backgroundColor: swatch }}
+                          />
+                          <span>
+                            Krok {step.stepNumber} · {step.formulaName}
+                          </span>
+                        </div>
+
+                        <div className="rounded-lg bg-[#FFFFFF] px-3 py-2 text-center border border-[#DCDCD9]">
+                          <Latex math={step.latex} />
+                        </div>
+
+                        <p className="text-[#111111]/85 leading-relaxed">
+                          {step.explanation}
+                        </p>
+
+                        {step.inputs.length > 0 && (
+                          <div className="space-y-1 border-t border-[#DCDCD9] pt-2">
+                            {step.inputs.map((inp) => (
+                              <div
+                                key={inp.varId}
+                                className="flex items-center justify-between gap-2 text-[#666664]"
+                              >
+                                <span className="truncate">
+                                  <Latex math={inp.symbolLatex} /> · {inp.label}
+                                </span>
+                                <span className="shrink-0 font-semibold text-[#111111]">
+                                  {inp.fromStepNumber
+                                    ? `← krok ${inp.fromStepNumber} (${inp.valueText})`
+                                    : inp.valueText}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="rounded-lg bg-[#111111] px-2.5 py-1.5 text-[#FFFFFF] flex items-center justify-between gap-2">
+                          <span>Wynik kroku:</span>
+                          <span className="font-semibold">
+                            <Latex math={step.targetSymbolLatex} /> ={" "}
+                            {step.outputText}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="border-t border-[#DCDCD9] pt-2.5 space-y-1.5">
+                  <div className="font-semibold text-[#111111]">
+                    Oczekiwany wynik: {problem.expectedAnswer}{" "}
+                    {problem.targetVariable.unit}
+                  </div>
+                  {problem.solutionSummary && (
+                    <p className="text-[#666664] leading-relaxed">
+                      {problem.solutionSummary}
+                    </p>
+                  )}
+                </div>
+
+                <Button
+                  variant="outline"
+                  onClick={() => setMobileTab("canvas")}
+                  className="md:hidden w-full"
+                >
+                  Zobacz połączone wzory na stole
+                </Button>
               </div>
             )}
 
@@ -862,6 +1008,9 @@ export function ModelingLab({
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           className="light"
+          onInit={(inst) => {
+            rfInstanceRef.current = inst;
+          }}
           onNodesChange={handleNodesChange}
           onConnect={handleConnect}
           fitView

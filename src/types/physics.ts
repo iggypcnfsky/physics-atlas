@@ -102,6 +102,14 @@ export interface GradientStyle {
   swatchHex: string;
 }
 
+export interface SolutionStepBlueprint {
+  formulaId: string;
+  targetVar: string;
+  inputsSI: Record<string, number>;
+  linksFrom?: { fromStepIndex: number; targetVar: string }[];
+  explanation: string;
+}
+
 export interface GeneratedProblem {
   id: string;
   mode: "forward" | "reverse";
@@ -125,6 +133,7 @@ export interface GeneratedProblem {
   alternativePaths: string[][];
   hints: string[];
   solutionSummary: string;
+  solutionSteps?: SolutionStepBlueprint[];
   modelUsed?: string;
   createdAt?: string;
 }

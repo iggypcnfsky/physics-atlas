@@ -13,6 +13,7 @@ import {
 } from "@xyflow/react";
 import {
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -130,6 +131,7 @@ function AtlasWorkspace() {
   >(null);
   const generating = generatingMode !== null;
   const [modelingStartEmpty, setModelingStartEmpty] = useState(false);
+  const [modelingAutoSolve, setModelingAutoSolve] = useState(false);
   const [evaluatingStage1, setEvaluatingStage1] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
@@ -356,14 +358,17 @@ function AtlasWorkspace() {
         setSelectedIds([]);
         setFocusedId(null);
         setModelingStartEmpty(true);
+        setModelingAutoSolve(false);
         setScreen("modeling");
       } else if (mode === "forward") {
         // In Forward mode, user already chose formulas; take them straight to Modeling Lab
         setModelingStartEmpty(false);
+        setModelingAutoSolve(false);
         setScreen("modeling");
       } else {
         // In Reverse Game Mode, clear selections so user must identify formulas on the map
         setModelingStartEmpty(false);
+        setModelingAutoSolve(false);
         setSelectedIds([]);
         setScreen("atlas");
       }
@@ -458,9 +463,10 @@ function AtlasWorkspace() {
     return (
       <div className="h-screen w-screen overflow-hidden flex flex-col">
         <ModelingLab
-          key={activeProblem.id}
+          key={`${activeProblem.id}-${modelingAutoSolve ? "solved" : "work"}`}
           problem={activeProblem}
           startEmpty={modelingStartEmpty}
+          autoRevealSolution={modelingAutoSolve}
           initialFormulaIds={
             modelingStartEmpty
               ? []
@@ -746,6 +752,20 @@ function AtlasWorkspace() {
                 </div>
               )}
 
+              {hintsShown >= activeProblem.hints.length && (
+                <Button
+                  onClick={() => {
+                    setModelingStartEmpty(false);
+                    setModelingAutoSolve(true);
+                    setScreen("modeling");
+                  }}
+                  className="w-full gap-1.5 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+                >
+                  <BookOpen className="size-4" />
+                  <span>Pokaż rozwiązanie</span>
+                </Button>
+              )}
+
               {stage1Eval && (
                 <div className="rounded-xl border border-[#111111] bg-[#F6F6F5] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2 font-semibold">
@@ -784,6 +804,7 @@ function AtlasWorkspace() {
             <Button
               onClick={() => {
                 setModelingStartEmpty(false);
+                setModelingAutoSolve(false);
                 setScreen("modeling");
               }}
               className="w-full gap-1.5"
@@ -1003,6 +1024,7 @@ function AtlasWorkspace() {
           setHintsShown(0);
           setSelectedIds([]);
           setModelingStartEmpty(false);
+          setModelingAutoSolve(false);
           setScreen("atlas");
         }}
       />

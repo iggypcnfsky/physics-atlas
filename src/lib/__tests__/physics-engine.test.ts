@@ -13,7 +13,8 @@ import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import { selectClosestHandles } from "@/lib/edge-routing";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
-import type { UnitFamily } from "@/types/physics";
+import { buildProblemSolution } from "@/lib/solution-builder";
+import type { GeneratedProblem, UnitFamily } from "@/types/physics";
 
 describe("Physics Formula Catalog & Algebraic Consistency", () => {
   it("contains at least 75 unique formulas across all 8 domains", () => {
@@ -390,5 +391,90 @@ describe("Random Formula Set Sampler", () => {
 
     expect(seenDomains.size).toBeGreaterThanOrEqual(6);
     expect(pickRandomFormulaSet(3, rng).length).toBe(3);
+  });
+});
+
+describe("Full Step-by-Step Solution Builder", () => {
+  it("builds a wired modeling graph from explicit AI solutionSteps", () => {
+    const prob: GeneratedProblem = {
+      id: "prob-sol-1",
+      mode: "forward",
+      difficulty: "inżynierski",
+      domainIds: ["kinematics", "energy"],
+      title: "Energia po rozpędzeniu",
+      statement: "Ciało o masie 5 kg przyspiesza od zera z a = 2 m/s² na drodze 16 m.",
+      givenValues: [
+        { symbol: "v_0", label: "prędkość początkowa", value: 0, unit: "m/s" },
+        { symbol: "a", label: "przyspieszenie", value: 2, unit: "m/s²" },
+        { symbol: "s", label: "droga", value: 16, unit: "m" },
+        { symbol: "m", label: "masa", value: 5, unit: "kg" },
+      ],
+      targetVariable: { symbol: "E_k", label: "energia kinetyczna", unit: "J" },
+      expectedAnswer: 160,
+      canonicalFormulaIds: ["kin-no-time", "eng-kinetic"],
+      alternativePaths: [],
+      hints: ["Wyznacz najpierw prędkość końcową.", "Użyj masy i prędkości do energii."],
+      solutionSummary: "v = 8 m/s, Ek = 160 J",
+      solutionSteps: [
+        {
+          formulaId: "kin-no-time",
+          targetVar: "v",
+          inputsSI: { v0: 0, a: 2, s: 16 },
+          linksFrom: [],
+          explanation: "Krok 1: Obliczamy prędkość końcową z drogi i przyspieszenia.",
+        },
+        {
+          formulaId: "eng-kinetic",
+          targetVar: "E_k",
+          inputsSI: { m: 5 },
+          linksFrom: [{ fromStepIndex: 0, targetVar: "v" }],
+          explanation: "Krok 2: Podstawiamy prędkość z kroku 1 i masę do energii kinetycznej.",
+        },
+      ],
+    };
+
+    const built = buildProblemSolution(prob);
+    expect(built.instances).toHaveLength(2);
+    expect(built.links).toHaveLength(1);
+    expect(built.links[0].targetVar).toBe("v");
+    expect(built.finalNodeId).toBe(built.instances[1].instanceId);
+    expect(built.steps).toHaveLength(2);
+    expect(built.steps[0].outputSI).toBeCloseTo(8, 5);
+    expect(built.steps[1].outputSI).toBeCloseTo(160, 5);
+    expect(built.steps[1].inputs.some((i) => i.fromStepNumber === 1)).toBe(true);
+  });
+
+  it("falls back deterministically with unit conversion and automatic links when solutionSteps are absent", () => {
+    const legacyProb: GeneratedProblem = {
+      id: "prob-sol-legacy",
+      mode: "reverse",
+      difficulty: "inżynierski",
+      domainIds: ["kinematics", "energy"],
+      title: "Rozpędzony wózek",
+      statement: "Wózek o masie 4000 g startuje ze spoczynku z a = 2 m/s² przez 5 s.",
+      givenValues: [
+        { symbol: "v_0", label: "prędkość początkowa", value: 0, unit: "m/s" },
+        { symbol: "a", label: "przyspieszenie", value: 2, unit: "m/s²" },
+        { symbol: "t", label: "czas", value: 5, unit: "s" },
+        { symbol: "m", label: "masa", value: 4000, unit: "g" },
+      ],
+      targetVariable: { symbol: "E_k", label: "energia kinetyczna", unit: "J" },
+      expectedAnswer: 200,
+      canonicalFormulaIds: ["eng-kinetic", "kin-accel-vel"],
+      alternativePaths: [],
+      hints: ["Policz prędkość po 5 s."],
+      solutionSummary: "v = 10 m/s, Ek = 200 J",
+    };
+
+    const built = buildProblemSolution(legacyProb);
+    expect(built.instances).toHaveLength(2);
+    // eng-kinetic depends on kin-accel-vel, so kin-accel-vel must be scheduled first!
+    expect(built.instances[0].formulaId).toBe("kin-accel-vel");
+    expect(built.instances[1].formulaId).toBe("eng-kinetic");
+    expect(built.instances[1].manualSI.m).toBeCloseTo(4, 6);
+    expect(built.links).toHaveLength(1);
+    expect(built.links[0].targetVar).toBe("v");
+    expect(built.steps[0].outputSI).toBeCloseTo(10, 5);
+    expect(built.steps[1].outputSI).toBeCloseTo(200, 5);
   });
 });
