@@ -773,7 +773,7 @@ function AtlasWorkspace() {
             onPaneClick={() => setFocusedId(null)}
             fitView
             fitViewOptions={{ padding: 0.08 }}
-            minZoom={0.14}
+            minZoom={0.08}
             maxZoom={1.7}
             panOnScroll
             zoomOnPinch
