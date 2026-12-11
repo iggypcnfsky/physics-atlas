@@ -23,6 +23,7 @@ import {
   Lightbulb,
   ListOrdered,
   Loader2,
+  Maximize2,
   PenTool,
   Plus,
   RefreshCw,
@@ -267,6 +268,7 @@ export function ModelingLab({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [diagram, setDiagram] = useState<ProblemDiagramSpec | null>(null);
   const [diagramVisible, setDiagramVisible] = useState(true);
+  const [diagramModalOpen, setDiagramModalOpen] = useState(false);
   const [generatingDiagram, setGeneratingDiagram] = useState(false);
   const [diagramError, setDiagramError] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"problem" | "canvas">(() =>
@@ -1039,6 +1041,15 @@ export function ModelingLab({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        onClick={() => setDiagramModalOpen(true)}
+                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                        title="Powiększ schemat"
+                        aria-label="Powiększ schemat na pełny ekran"
+                      >
+                        <Maximize2 className="size-4" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void handleGenerateDiagram()}
                         disabled={generatingDiagram}
                         className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
@@ -1063,15 +1074,15 @@ export function ModelingLab({
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3">
+                  <button
+                    type="button"
+                    onClick={() => setDiagramModalOpen(true)}
+                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3 text-left cursor-zoom-in hover:border-[#111111]/40 transition-colors"
+                    title="Kliknij, aby powiększyć schemat"
+                    aria-label="Powiększ schemat zadania"
+                  >
                     <ProblemDiagram spec={diagram} />
-                  </div>
-
-                  {diagram.caption && (
-                    <p className="text-[16px] text-[#666664] leading-snug">
-                      {diagram.caption}
-                    </p>
-                  )}
+                  </button>
                 </div>
               )}
 
@@ -1669,6 +1680,60 @@ export function ModelingLab({
               })}
             </div>
           </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
+      {/* Fullscreen Schematic Modal */}
+      <Dialog
+        open={diagramModalOpen && Boolean(diagram)}
+        onOpenChange={setDiagramModalOpen}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="w-[95vw] max-w-[95vw] sm:max-w-[95vw] h-[90vh] flex flex-col p-6 gap-4 bg-[#FFFFFF] border border-[#DCDCD9]"
+        >
+          <DialogHeader className="shrink-0 flex-row items-center justify-between gap-3">
+            <DialogTitle className="flex items-center gap-2 text-[16px] font-semibold text-[#111111]">
+              <PenTool className="size-4 shrink-0" />
+              <span>Schemat zadania</span>
+            </DialogTitle>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => void handleGenerateDiagram()}
+                disabled={generatingDiagram}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                title="Narysuj nowy schemat"
+                aria-label="Narysuj nowy schemat"
+              >
+                <RefreshCw
+                  className={`size-4 ${
+                    generatingDiagram ? "animate-spin" : ""
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDiagramModalOpen(false)}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                title="Zamknij"
+                aria-label="Zamknij pełny ekran"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </DialogHeader>
+
+          <div className="flex-1 min-h-0 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-6 flex items-center justify-center overflow-hidden">
+            <div className="w-full h-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-6 flex items-center justify-center overflow-hidden">
+              {diagram && (
+                <ProblemDiagram
+                  spec={diagram}
+                  className="w-full h-full max-w-full max-h-full block select-none"
+                />
+              )}
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

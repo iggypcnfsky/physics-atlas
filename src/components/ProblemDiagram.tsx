@@ -7,6 +7,7 @@ import {
   type DiagramFill,
   type ProblemDiagramSpec,
 } from "@/lib/diagram-spec";
+import { cn } from "@/lib/utils";
 
 function resolveFill(fill: DiagramFill | undefined): string {
   switch (fill) {
@@ -51,13 +52,20 @@ function perpLabelOffset(
   };
 }
 
-export function ProblemDiagram({ spec }: { spec: ProblemDiagramSpec }) {
+export function ProblemDiagram({
+  spec,
+  className,
+}: {
+  spec: ProblemDiagramSpec;
+  className?: string;
+}) {
   const vb = computeDiagramViewBox(spec);
 
   return (
     <svg
       viewBox={`${vb.x} ${vb.y} ${vb.width} ${vb.height}`}
-      className="w-full h-auto block select-none"
+      preserveAspectRatio="xMidYMid meet"
+      className={cn("w-full h-auto block select-none", className)}
       role="img"
       aria-label={spec.caption || "Schemat zadania"}
     >
