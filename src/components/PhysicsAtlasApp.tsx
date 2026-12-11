@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Dices,
+  Gamepad2,
   History,
   LayoutGrid,
   Lightbulb,
@@ -555,7 +556,7 @@ function AtlasWorkspace() {
               {generatingMode === "reverse" ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
-                <Dices className="size-4" />
+                <Gamepad2 className="size-4" />
               )}
             </Button>
 
@@ -614,7 +615,7 @@ function AtlasWorkspace() {
         <aside className="absolute top-18 sm:top-20 right-3 z-30 w-[calc(100%-1.5rem)] sm:w-[390px] max-h-[calc(100vh-7rem)] sm:max-h-[calc(100vh-11rem)] flex flex-col rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/96 shadow-lg backdrop-blur-xs">
           <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
-              <Dices className="size-4 shrink-0" />
+              <Gamepad2 className="size-4 shrink-0" />
               <span className="font-semibold truncate">
                 {activeProblem.mode === "reverse"
                   ? "Etap 1: wskaż potrzebne wzory"
