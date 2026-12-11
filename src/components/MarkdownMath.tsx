@@ -47,29 +47,29 @@ export function MarkdownMath({ content }: { content: string }) {
   const blocks = parseMarkdownBlocks(content);
 
   return (
-    <div className="space-y-2.5 text-[16px] leading-relaxed text-[#111111]">
+    <div className="space-y-4 text-[16px] leading-[1.75] text-[#111111]">
       {blocks.map((block, idx) => {
         switch (block.type) {
           case "heading":
             return (
               <div
                 key={idx}
-                className="pt-1 font-semibold text-[16px] text-[#111111]"
+                className="pt-2 font-semibold text-[16px] text-[#111111]"
               >
                 <InlineTokens text={block.text} />
               </div>
             );
           case "paragraph":
             return (
-              <p key={idx} className="leading-relaxed">
+              <p key={idx} className="leading-[1.75]">
                 <InlineTokens text={block.text} />
               </p>
             );
           case "ul":
             return (
-              <ul key={idx} className="list-disc pl-5 space-y-1">
+              <ul key={idx} className="list-disc pl-5 space-y-2">
                 {block.items.map((item, itemIdx) => (
-                  <li key={itemIdx} className="leading-relaxed">
+                  <li key={itemIdx} className="leading-[1.75]">
                     <InlineTokens text={item} />
                   </li>
                 ))}
@@ -80,10 +80,10 @@ export function MarkdownMath({ content }: { content: string }) {
               <ol
                 key={idx}
                 start={block.start}
-                className="list-decimal pl-5 space-y-1"
+                className="list-decimal pl-5 space-y-2"
               >
                 {block.items.map((item, itemIdx) => (
-                  <li key={itemIdx} className="leading-relaxed">
+                  <li key={itemIdx} className="leading-[1.75]">
                     <InlineTokens text={item} />
                   </li>
                 ))}
@@ -93,7 +93,7 @@ export function MarkdownMath({ content }: { content: string }) {
             return (
               <blockquote
                 key={idx}
-                className="border-l-2 border-[#111111] bg-[#FFFFFF] px-3 py-2 text-[#666664] space-y-1 rounded-r-lg"
+                className="border-l-2 border-[#111111] bg-[#FFFFFF] px-4 py-3 text-[#666664] space-y-2 rounded-r-lg"
               >
                 {block.lines.map((line, lIdx) => (
                   <p key={lIdx}>
@@ -106,14 +106,14 @@ export function MarkdownMath({ content }: { content: string }) {
             return (
               <pre
                 key={idx}
-                className="overflow-x-auto rounded-xl border border-[#DCDCD9] bg-[#ECECEB] p-3 text-[16px]"
+                className="overflow-x-auto rounded-xl border border-[#DCDCD9] bg-[#ECECEB] p-4 text-[16px]"
               >
                 <code>{block.code}</code>
               </pre>
             );
           case "math":
             return (
-              <div key={idx} className="my-1.5 overflow-x-auto text-center">
+              <div key={idx} className="my-3 overflow-x-auto text-center">
                 <Latex math={block.math} displayMode />
               </div>
             );

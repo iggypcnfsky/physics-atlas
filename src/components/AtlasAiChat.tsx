@@ -341,10 +341,10 @@ export function AtlasAiChat({
   return (
     <section
       aria-label="Czat z asystentem fizyki"
-      className="fixed bottom-4 right-4 z-30 flex h-[min(600px,calc(100vh-7.5rem))] w-[calc(100vw-2rem)] sm:w-[430px] flex-col overflow-hidden rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] shadow-xl"
+      className="fixed bottom-4 right-4 z-30 flex h-[min(640px,calc(100vh-6.5rem))] w-[calc(100vw-2rem)] sm:w-[460px] flex-col overflow-hidden rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] shadow-xl"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3 shrink-0">
+      <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-6 py-4 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Sparkles className="size-4 shrink-0" />
           <span className="truncate font-semibold text-[16px]">
@@ -380,22 +380,22 @@ export function AtlasAiChat({
       </div>
 
       {/* Messages area */}
-      <ScrollArea className="flex-1 min-h-0 px-4 py-4">
-        <div className="space-y-4 text-[16px]">
+      <ScrollArea className="flex-1 min-h-0 px-6 py-6">
+        <div className="space-y-6 pb-4 text-[16px]">
           {messages.length === 0 && (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-4 text-[#111111]/85 leading-relaxed">
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-5 text-[#111111]/85 leading-[1.75]">
                 Wklej treść zadania, zapytaj o dobór wzorów albo poproś o
                 wyjaśnienie zależności. Wskażę odpowiednie wzory na mapie,
                 przybliżę widok i zaproponuję akcje na stole modelowania.
               </div>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {STARTER_PROMPTS.map((prompt, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => void sendPrompt(prompt)}
-                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3.5 py-2.5 text-left text-[16px] text-[#111111] hover:bg-[#F4F4F2] transition-colors cursor-pointer leading-snug"
+                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-4 py-3.5 text-left text-[16px] text-[#111111] hover:bg-[#F4F4F2] transition-colors cursor-pointer leading-relaxed"
                   >
                     {prompt}
                   </button>
@@ -408,7 +408,7 @@ export function AtlasAiChat({
             if (msg.role === "user") {
               return (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[88%] rounded-2xl bg-[#111111] px-4 py-2.5 text-[#FFFFFF] whitespace-pre-wrap leading-relaxed">
+                  <div className="max-w-[88%] rounded-2xl bg-[#111111] px-5 py-3.5 text-[#FFFFFF] whitespace-pre-wrap leading-[1.7]">
                     {msg.content}
                   </div>
                 </div>
@@ -423,7 +423,7 @@ export function AtlasAiChat({
 
             return (
               <div key={msg.id} className="flex justify-start">
-                <div className="w-full rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-4 space-y-3.5 text-[#111111]">
+                <div className="w-full rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-5 space-y-5 text-[#111111]">
                   {msg.content && <MarkdownMath content={msg.content} />}
 
                   {msg.isStreaming && (
@@ -434,8 +434,8 @@ export function AtlasAiChat({
                   )}
 
                   {validFormulas.length > 0 && (
-                    <div className="space-y-2 border-t border-[#DCDCD9] pt-3">
-                      <div className="flex flex-wrap gap-1.5">
+                    <div className="space-y-3 border-t border-[#DCDCD9] pt-4">
+                      <div className="flex flex-wrap gap-2">
                         {validFormulas.map((f) => {
                           const grad = getFormulaGradient(
                             f.domainId,
@@ -452,7 +452,7 @@ export function AtlasAiChat({
                                 color: grad.ink,
                                 borderColor: grad.borderColor,
                               }}
-                              className="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-[16px] cursor-pointer hover:opacity-90 transition-opacity"
+                              className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-left text-[16px] cursor-pointer hover:opacity-90 transition-opacity"
                               title={`Przybliż na mapie: ${f.name}`}
                             >
                               <span className="font-semibold truncate max-w-[180px]">
@@ -469,7 +469,7 @@ export function AtlasAiChat({
                   )}
 
                   {actions.length > 0 && (
-                    <div className="flex flex-col gap-2 border-t border-[#DCDCD9] pt-3">
+                    <div className="flex flex-col gap-2.5 border-t border-[#DCDCD9] pt-4">
                       {actions.map((action, aIdx) => {
                         const actionKey = `${msg.id}-act-${aIdx}`;
                         const isBusy = runningActionKey === actionKey;
@@ -501,8 +501,8 @@ export function AtlasAiChat({
                             }
                             className={
                               isPrimaryGame
-                                ? "w-full justify-start gap-2 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 h-auto py-2.5 text-left whitespace-normal"
-                                : "w-full justify-start gap-2 bg-[#FFFFFF] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB] h-auto py-2.5 text-left whitespace-normal"
+                                ? "w-full justify-start gap-2.5 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 h-auto px-4 py-3 text-left whitespace-normal"
+                                : "w-full justify-start gap-2.5 bg-[#FFFFFF] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB] h-auto px-4 py-3 text-left whitespace-normal"
                             }
                           >
                             {icon}
@@ -514,13 +514,13 @@ export function AtlasAiChat({
                   )}
 
                   {!hasOpenGameAction && msg.gameProblem && (
-                    <div className="border-t border-[#DCDCD9] pt-3 space-y-2">
+                    <div className="border-t border-[#DCDCD9] pt-4 space-y-3">
                       <div className="font-semibold text-[#111111]">
                         {msg.gameProblem.title}
                       </div>
                       <Button
                         onClick={() => onOpenGameProblem(msg.gameProblem!, true)}
-                        className="w-full gap-2 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+                        className="w-full gap-2.5 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 h-auto py-3"
                       >
                         <Gamepad2 className="size-4" />
                         <span>Otwórz zadanie w trybie gry</span>
@@ -577,7 +577,7 @@ export function AtlasAiChat({
             void sendPrompt(input);
           }
         }}
-        className="border-t border-[#DCDCD9] bg-[#FFFFFF] p-3 flex items-end gap-2 shrink-0"
+        className="border-t border-[#DCDCD9] bg-[#FFFFFF] p-4 flex items-end gap-3 shrink-0"
       >
         <textarea
           rows={2}
@@ -592,7 +592,7 @@ export function AtlasAiChat({
             }
           }}
           placeholder="Wpisz pytanie lub treść zadania..."
-          className="flex-1 resize-none rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-3 py-2 text-[16px] text-[#111111] placeholder:text-[#666664] outline-none focus:border-[#111111]"
+          className="flex-1 resize-none rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-4 py-3 text-[16px] text-[#111111] placeholder:text-[#666664] outline-none focus:border-[#111111]"
         />
         <Button
           type="submit"

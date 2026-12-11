@@ -22,7 +22,9 @@ import {
   History,
   LayoutGrid,
   Lightbulb,
+  List,
   Loader2,
+  Network,
   Search,
   Settings,
   Sparkles,
@@ -42,7 +44,11 @@ import { SettingsDialog } from "@/components/SettingsDialog";
 import { DOMAINS, DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS, FORMULA_MAP } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
-import { ATLAS_LAYOUT } from "@/lib/layout";
+import {
+  ATLAS_LAYOUT,
+  CO_OCCURRENCE_LAYOUT,
+  type AtlasLayoutMode,
+} from "@/lib/layout";
 import { selectClosestHandles } from "@/lib/edge-routing";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
 import {
@@ -66,8 +72,8 @@ const nodeTypes = {
 
 type AppScreen = "atlas" | "modeling";
 
-function createInitialAtlasNodes(): Node[] {
-  const continentNodes: Node[] = ATLAS_LAYOUT.continentBounds.map((cb) => {
+function createContinentNodes(): Node[] {
+  return ATLAS_LAYOUT.continentBounds.map((cb) => {
     const dom = DOMAIN_MAP[cb.domainId];
     const swatchHex = getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex;
     return {
@@ -83,9 +89,16 @@ function createInitialAtlasNodes(): Node[] {
       },
     };
   });
+}
+
+function createAtlasNodesForMode(mode: AtlasLayoutMode): Node[] {
+  const positionMap =
+    mode === "co-occurrence"
+      ? CO_OCCURRENCE_LAYOUT.positions
+      : ATLAS_LAYOUT.positions;
 
   const formulaNodes: Node[] = FORMULAS.map((f) => {
-    const layoutPos = ATLAS_LAYOUT.positions[f.id];
+    const layoutPos = positionMap[f.id] ?? ATLAS_LAYOUT.positions[f.id];
     return {
       id: f.id,
       type: "formula",
@@ -101,15 +114,20 @@ function createInitialAtlasNodes(): Node[] {
     };
   });
 
-  return [...continentNodes, ...formulaNodes];
+  if (mode === "co-occurrence") {
+    return formulaNodes;
+  }
+
+  return [...createContinentNodes(), ...formulaNodes];
 }
 
-const INITIAL_ATLAS_NODES: Node[] = createInitialAtlasNodes();
+const INITIAL_ATLAS_NODES: Node[] = createAtlasNodesForMode("domains");
 
 function AtlasWorkspace() {
   const { setCenter, getNode, fitView } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
+  const [layoutMode, setLayoutMode] = useState<AtlasLayoutMode>("domains");
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
   const [mobileDomainFilter, setMobileDomainFilter] = useState<DomainId | "all">(
     "all"
@@ -249,11 +267,53 @@ function AtlasWorkspace() {
     ]
   );
 
+  const getLayoutFallbackPosition = useCallback(
+    (id: string) =>
+      layoutMode === "co-occurrence"
+        ? CO_OCCURRENCE_LAYOUT.positions[id]
+        : ATLAS_LAYOUT.positions[id],
+    [layoutMode]
+  );
+
+  const handleSwitchLayoutMode = useCallback(
+    (nextMode: AtlasLayoutMode) => {
+      if (nextMode === layoutMode) return;
+      setLayoutMode(nextMode);
+      const posMap =
+        nextMode === "co-occurrence"
+          ? CO_OCCURRENCE_LAYOUT.positions
+          : ATLAS_LAYOUT.positions;
+
+      setNodes((prev) => {
+        const formulaOnly = prev
+          .filter((n) => n.type === "formula")
+          .map((n) => {
+            const target = posMap[n.id];
+            return target
+              ? { ...n, position: { x: target.x, y: target.y } }
+              : n;
+          });
+        return nextMode === "domains"
+          ? [...createContinentNodes(), ...formulaOnly]
+          : formulaOnly;
+      });
+
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        setMobileView("canvas");
+      }
+
+      requestAnimationFrame(() => {
+        void fitView({ padding: 0.08, duration: 550 });
+      });
+    },
+    [layoutMode, setNodes, fitView]
+  );
+
   const edges: Edge[] = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
     const getRect = (id: string) => {
       const node = nodeById.get(id);
-      const fallbackPos = ATLAS_LAYOUT.positions[id];
+      const fallbackPos = getLayoutFallbackPosition(id);
       return {
         x: node?.position.x ?? fallbackPos?.x ?? 0,
         y: node?.position.y ?? fallbackPos?.y ?? 0,
@@ -292,45 +352,71 @@ function AtlasWorkspace() {
       return chainEdges;
     }
 
-    if (!focusedId) return [];
-    const src = FORMULA_MAP[focusedId];
-    if (!src) return [];
+    if (focusedId) {
+      const src = FORMULA_MAP[focusedId];
+      if (!src) return [];
 
-    const srcRect = getRect(focusedId);
-    const result: Edge[] = [];
-    const seen = new Set<string>();
+      const srcRect = getRect(focusedId);
+      const result: Edge[] = [];
+      const seen = new Set<string>();
 
-    for (const targetId of src.coOccursWith) {
-      if (!FORMULA_MAP[targetId]) continue;
-      const pairKey = [focusedId, targetId].sort().join("--");
-      if (seen.has(pairKey)) continue;
-      seen.add(pairKey);
+      for (const targetId of src.coOccursWith) {
+        if (!FORMULA_MAP[targetId]) continue;
+        const pairKey = [focusedId, targetId].sort().join("--");
+        if (seen.has(pairKey)) continue;
+        seen.add(pairKey);
 
-      const tgtRect = getRect(targetId);
-      const { sourceHandle, targetHandle } = selectClosestHandles(srcRect, tgtRect);
+        const tgtRect = getRect(targetId);
+        const { sourceHandle, targetHandle } = selectClosestHandles(srcRect, tgtRect);
 
-      result.push({
-        id: `co-${pairKey}`,
-        source: focusedId,
-        target: targetId,
-        sourceHandle,
-        targetHandle,
-        animated: true,
-        style: {
-          stroke: "#111111",
-          strokeWidth: 2,
-          strokeDasharray: "6 5",
-          opacity: 0.9,
-        },
+        result.push({
+          id: `co-${pairKey}`,
+          source: focusedId,
+          target: targetId,
+          sourceHandle,
+          targetHandle,
+          animated: true,
+          style: {
+            stroke: "#111111",
+            strokeWidth: 2,
+            strokeDasharray: "6 5",
+            opacity: 0.9,
+          },
+        });
+      }
+
+      return result;
+    }
+
+    if (layoutMode === "co-occurrence" && aiHighlightedIds.length === 0) {
+      return CO_OCCURRENCE_LAYOUT.edges.map((e) => {
+        const { sourceHandle, targetHandle } = selectClosestHandles(
+          getRect(e.source),
+          getRect(e.target)
+        );
+        return {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          sourceHandle,
+          targetHandle,
+          animated: false,
+          style: {
+            stroke: "#111111",
+            strokeWidth: e.mutual ? 1.8 : 1.2,
+            opacity: e.mutual ? 0.24 : 0.12,
+            ...(e.mutual ? {} : { strokeDasharray: "5 5" }),
+          },
+        };
       });
     }
 
-    return result;
-  }, [focusedId, aiHighlightedIds, nodes]);
+    return [];
+  }, [focusedId, aiHighlightedIds, nodes, layoutMode, getLayoutFallbackPosition]);
 
   const jumpToFormula = (formulaId: string) => {
     const liveNode = getNode(formulaId);
-    const pos = liveNode?.position ?? ATLAS_LAYOUT.positions[formulaId];
+    const pos = liveNode?.position ?? getLayoutFallbackPosition(formulaId);
     if (!pos) return;
     setCenter(pos.x + 190, pos.y + 105, { zoom: 0.9, duration: 500 });
     setAiHighlightedIds([]);
@@ -371,7 +457,7 @@ function AtlasWorkspace() {
       if (targetIds.length === 1) {
         const id = targetIds[0];
         const liveNode = getNode(id);
-        const pos = liveNode?.position ?? ATLAS_LAYOUT.positions[id];
+        const pos = liveNode?.position ?? getLayoutFallbackPosition(id);
         if (!pos) return;
         const w = liveNode?.measured?.width ?? 360;
         const h = liveNode?.measured?.height ?? 210;
@@ -391,7 +477,7 @@ function AtlasWorkspace() {
         }, 40);
       }
     },
-    [getNode, setCenter, fitView]
+    [getNode, setCenter, fitView, getLayoutFallbackPosition]
   );
 
   const handleOpenChatProblemInGame = useCallback(
@@ -667,6 +753,46 @@ function AtlasWorkspace() {
             <span className="hidden sm:inline">Szukaj wzoru (⌘K)</span>
           </Button>
 
+          <span className="text-[#DCDCD9] hidden sm:inline">|</span>
+
+          {/* Atlas Layout Toggle: Domains vs Co-occurrence Constellation */}
+          <div
+            role="group"
+            aria-label="Układ mapy"
+            className="flex items-center gap-0.5 rounded-xl bg-[#F4F4F2] p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => handleSwitchLayoutMode("domains")}
+              className={[
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
+                layoutMode === "domains"
+                  ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
+                  : "text-[#666664] hover:text-[#111111]",
+              ].join(" ")}
+              title="Pokaż wzory pogrupowane działami fizyki"
+              aria-pressed={layoutMode === "domains"}
+            >
+              <LayoutGrid className="size-4" />
+              <span className="hidden md:inline">Działy</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchLayoutMode("co-occurrence")}
+              className={[
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
+                layoutMode === "co-occurrence"
+                  ? "bg-[#111111] font-semibold text-[#FFFFFF] shadow-xs"
+                  : "text-[#666664] hover:text-[#111111]",
+              ].join(" ")}
+              title="Pokaż wzory pogrupowane po częstości wspólnego użycia"
+              aria-pressed={layoutMode === "co-occurrence"}
+            >
+              <Network className="size-4" />
+              <span className="hidden md:inline">Powiązania</span>
+            </button>
+          </div>
+
           {/* Mobile Canvas / List switch */}
           <Button
             variant="outline"
@@ -678,7 +804,11 @@ function AtlasWorkspace() {
             title={mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"}
             aria-label={mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"}
           >
-            <LayoutGrid className="size-4" />
+            {mobileView === "canvas" ? (
+              <List className="size-4" />
+            ) : (
+              <LayoutGrid className="size-4" />
+            )}
           </Button>
         </div>
 

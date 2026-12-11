@@ -6,7 +6,7 @@ import {
   getDefaultSIValues,
 } from "@/data/formulas";
 import { contrastRatio, getFormulaGradient } from "@/lib/gradients";
-import { ATLAS_LAYOUT } from "@/lib/layout";
+import { ATLAS_LAYOUT, CO_OCCURRENCE_LAYOUT } from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
 import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
 import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
@@ -139,6 +139,61 @@ describe("Gradients, Contrast & Macro-Continent Layout", () => {
       expect(coords.has(key)).toBe(false);
       coords.add(key);
     }
+  });
+
+  it("computes deterministic non-overlapping co-occurrence layout clustering connected formulas closer together", () => {
+    const validIds = new Set(FORMULAS.map((f) => f.id));
+
+    for (const f of FORMULAS) {
+      const pos = CO_OCCURRENCE_LAYOUT.positions[f.id];
+      expect(pos).toBeDefined();
+      expect(Number.isFinite(pos.x)).toBe(true);
+      expect(Number.isFinite(pos.y)).toBe(true);
+      expect(pos.indexInDomain).toBe(ATLAS_LAYOUT.positions[f.id].indexInDomain);
+    }
+
+    expect(CO_OCCURRENCE_LAYOUT.edges.length).toBeGreaterThan(50);
+    expect(CO_OCCURRENCE_LAYOUT.edges.some((e) => e.mutual)).toBe(true);
+
+    const coPairSet = new Set<string>();
+    for (const e of CO_OCCURRENCE_LAYOUT.edges) {
+      expect(validIds.has(e.source)).toBe(true);
+      expect(validIds.has(e.target)).toBe(true);
+      const key = e.source < e.target ? `${e.source}:${e.target}` : `${e.target}:${e.source}`;
+      coPairSet.add(key);
+    }
+
+    let coDistSum = 0;
+    let coCount = 0;
+    let nonCoDistSum = 0;
+    let nonCoCount = 0;
+
+    for (let i = 0; i < FORMULAS.length; i++) {
+      for (let j = i + 1; j < FORMULAS.length; j++) {
+        const idA = FORMULAS[i].id;
+        const idB = FORMULAS[j].id;
+        const pA = CO_OCCURRENCE_LAYOUT.positions[idA];
+        const pB = CO_OCCURRENCE_LAYOUT.positions[idB];
+
+        const dx = Math.abs(pA.x - pB.x);
+        const dy = Math.abs(pA.y - pB.y);
+        expect(dx >= 420 || dy >= 245, `overlap between ${idA} and ${idB} (dx=${dx}, dy=${dy})`).toBe(true);
+
+        const dist = Math.hypot(dx, dy);
+        const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+        if (coPairSet.has(key)) {
+          coDistSum += dist;
+          coCount++;
+        } else {
+          nonCoDistSum += dist;
+          nonCoCount++;
+        }
+      }
+    }
+
+    expect(coCount).toBeGreaterThan(0);
+    expect(nonCoCount).toBeGreaterThan(0);
+    expect(coDistSum / coCount).toBeLessThan(nonCoDistSum / nonCoCount);
   });
 });
 
