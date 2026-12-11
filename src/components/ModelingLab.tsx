@@ -695,7 +695,8 @@ export function ModelingLab({
         position: inst.position,
         data: {
           instance: inst,
-          indexInDomain: FORMULAS.findIndex((f) => f.id === inst.formulaId),
+          indexInDomain:
+            ATLAS_LAYOUT.positions[inst.formulaId]?.indexInDomain ?? 0,
           evaluated: evaluationGraph.nodes[inst.instanceId],
           isFinalNode: finalNodeId === inst.instanceId,
           pendingSource,

@@ -20,6 +20,7 @@ import {
 import { Latex } from "@/components/Latex";
 import { FORMULA_MAP } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
+import { ATLAS_LAYOUT } from "@/lib/layout";
 import type { EvaluatedModelingNode } from "@/lib/modeling-engine";
 import {
   getCompatibleProducerFormulas,
@@ -646,27 +647,41 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                         <div className="font-semibold text-[16px]">
                           Wstaw i podepnij wzór na tę zmienną
                         </div>
-                        <div className="space-y-1">
-                          {producers.map((pf) => (
-                            <button
-                              key={pf.id}
-                              type="button"
-                              onClick={() => {
-                                data.onSpawnAndLinkFormula(
-                                  instance.instanceId,
-                                  v.id,
-                                  pf.id
-                                );
-                                setSwapMenuVar(null);
-                              }}
-                              className="w-full flex items-center justify-between gap-2 rounded-lg border border-[#DCDCD9] bg-[#F7F7F5] px-2.5 py-1.5 text-left text-[16px] hover:bg-[#ECECEB] cursor-pointer"
-                            >
-                              <span className="truncate">{pf.name}</span>
-                              <span className="shrink-0 text-[#666664]">
-                                <Latex math={pf.forms[pf.defaultTarget].latex} />
-                              </span>
-                            </button>
-                          ))}
+                        <div className="space-y-1.5">
+                          {producers.map((pf) => {
+                            const pfGrad = getFormulaGradient(
+                              pf.domainId,
+                              pf.id,
+                              ATLAS_LAYOUT.positions[pf.id]?.indexInDomain ?? 0
+                            );
+                            return (
+                              <button
+                                key={pf.id}
+                                type="button"
+                                onClick={() => {
+                                  data.onSpawnAndLinkFormula(
+                                    instance.instanceId,
+                                    v.id,
+                                    pf.id
+                                  );
+                                  setSwapMenuVar(null);
+                                }}
+                                style={{
+                                  background: pfGrad.background,
+                                  color: pfGrad.ink,
+                                  borderColor: pfGrad.borderColor,
+                                }}
+                                className="w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[16px] cursor-pointer hover:opacity-90 transition-opacity"
+                              >
+                                <span className="truncate font-semibold">
+                                  {pf.name}
+                                </span>
+                                <span className="shrink-0">
+                                  <Latex math={pf.forms[pf.defaultTarget].latex} />
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
