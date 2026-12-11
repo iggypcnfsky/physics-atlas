@@ -162,6 +162,8 @@ export interface ModelingNodeInstance {
   targetVar: string;
   /** Manual SI values keyed by variable id */
   manualSI: Record<string, number>;
+  /** Optional in-card bijective symbol substitutions keyed by original variable id */
+  substitutions?: Record<string, string>;
   position: { x: number; y: number };
 }
 

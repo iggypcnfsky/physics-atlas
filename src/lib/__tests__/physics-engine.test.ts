@@ -14,6 +14,11 @@ import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import { selectClosestHandles } from "@/lib/edge-routing";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
 import { buildProblemSolution } from "@/lib/solution-builder";
+import {
+  getSubstitutedFormLatex,
+  getSubstitutionsForVariable,
+} from "@/lib/variable-substitutions";
+import { FORMULA_MAP } from "@/data/formulas";
 import type { GeneratedProblem, UnitFamily } from "@/types/physics";
 
 describe("Physics Formula Catalog & Algebraic Consistency", () => {
@@ -476,5 +481,87 @@ describe("Full Step-by-Step Solution Builder", () => {
     expect(built.links[0].targetVar).toBe("v");
     expect(built.steps[0].outputSI).toBeCloseTo(10, 5);
     expect(built.steps[1].outputSI).toBeCloseTo(200, 5);
+  });
+});
+
+describe("In-Card Variable Substitutions", () => {
+  it("solves the spring-isolator frequency task via f->T and T->omega substitutions and blocks mismatched unitFamilies", () => {
+    // Safety check: force T in dyn-friction must never match time-period T substitutions
+    const frictionT = FORMULA_MAP["dyn-friction"].variables.find((v) => v.id === "T")!;
+    expect(getSubstitutionsForVariable(frictionT)).toEqual([]);
+
+    // Temperature T in thermodynamics must never match time-period T substitutions
+    const gasT = FORMULA_MAP["thm-ideal-gas"].variables.find((v) => v.id === "T")!;
+    expect(getSubstitutionsForVariable(gasT)).toEqual([]);
+
+    // Period T in wav-spring-period CAN swap to f or omega
+    const springT = FORMULA_MAP["wav-spring-period"].variables.find((v) => v.id === "T")!;
+    expect(getSubstitutionsForVariable(springT).map((s) => s.id)).toEqual([
+      "T->f",
+      "T->omega",
+    ]);
+
+    // Case 1: wav-omega-freq solved for f->1/T with omega = 6*pi gives T = 1/3 s
+    const latexOmegaForT = getSubstitutedFormLatex(
+      FORMULA_MAP["wav-omega-freq"],
+      "f",
+      { f: "f->T" }
+    );
+    expect(latexOmegaForT).toContain("T =");
+
+    const singleEval = evaluateModelingGraph(
+      [
+        {
+          instanceId: "n0",
+          formulaId: "wav-omega-freq",
+          targetVar: "f",
+          manualSI: { omega: 6 * Math.PI },
+          substitutions: { f: "f->T" },
+          position: { x: 0, y: 0 },
+        },
+      ],
+      []
+    );
+    expect(singleEval.nodes.n0.outputSI).toBeCloseTo(1 / 3, 6);
+    expect(singleEval.nodes.n0.outputUnit).toBe("s");
+
+    // Case 2: Exact screenshot problem: m = 2.5 kg, f = 3 Hz, x = 0.02 m
+    // wav-omega-freq (omega = 2*pi*3 = 6*pi) -> wav-spring-period (T substituted with T->omega, target k) -> eng-potential-elastic (target E_ps)
+    const chainEval = evaluateModelingGraph(
+      [
+        {
+          instanceId: "w1",
+          formulaId: "wav-omega-freq",
+          targetVar: "omega",
+          manualSI: { f: 3 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          instanceId: "w2",
+          formulaId: "wav-spring-period",
+          targetVar: "k",
+          manualSI: { m: 2.5 },
+          substitutions: { T: "T->omega" },
+          position: { x: 420, y: 0 },
+        },
+        {
+          instanceId: "w3",
+          formulaId: "eng-potential-elastic",
+          targetVar: "E_ps",
+          manualSI: { x: 0.02 },
+          position: { x: 840, y: 0 },
+        },
+      ],
+      [
+        { id: "e1", sourceNodeId: "w1", targetNodeId: "w2", targetVar: "T" },
+        { id: "e2", sourceNodeId: "w2", targetNodeId: "w3", targetVar: "k" },
+      ]
+    );
+
+    const expectedK = 2.5 * (6 * Math.PI) ** 2; // 888.264... N/m
+    const expectedEps = 0.5 * expectedK * 0.02 * 0.02; // 0.177653 J
+    expect(chainEval.nodes.w2.outputSI).toBeCloseTo(expectedK, 3);
+    expect(chainEval.nodes.w3.outputSI).toBeCloseTo(expectedEps, 5);
+    expect(chainEval.edges.e1.unitLabel).toBe("rad/s");
   });
 });

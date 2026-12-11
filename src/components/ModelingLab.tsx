@@ -17,7 +17,9 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  Layers,
   Lightbulb,
+  ListOrdered,
   Loader2,
   Plus,
   Send,
@@ -44,6 +46,7 @@ import {
   buildProblemSolution,
   type BuiltSolution,
 } from "@/lib/solution-builder";
+import { getSubstitutionById } from "@/lib/variable-substitutions";
 import { formatPhysicsNumber } from "@/lib/units";
 import type {
   GeneratedProblem,
@@ -193,6 +196,7 @@ export function ModelingLab({
   const [formulaHintsShown, setFormulaHintsShown] = useState(() =>
     autoRevealSolution ? problem.canonicalFormulaIds.length : 0
   );
+  const [orderHintShown, setOrderHintShown] = useState(autoRevealSolution);
   const [showSolution, setShowSolution] = useState(autoRevealSolution);
   const [manualAnswer, setManualAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -360,6 +364,118 @@ export function ModelingLab({
     [problem.canonicalFormulaIds]
   );
 
+  const solutionOrderSteps = useMemo(
+    () => buildProblemSolution(problem).steps,
+    [problem]
+  );
+
+  const handleSubstituteVar = useCallback(
+    (instanceId: string, varId: string, substitutionId: string | null) => {
+      setInstances((prev) =>
+        prev.map((inst) => {
+          if (inst.instanceId !== instanceId) return inst;
+          const formula = FORMULA_MAP[inst.formulaId];
+          const varDef = formula?.variables.find((v) => v.id === varId);
+          const oldSub = getSubstitutionById(inst.substitutions?.[varId]);
+          const newSub = getSubstitutionById(substitutionId ?? undefined);
+
+          const nextSubs = { ...(inst.substitutions ?? {}) };
+          if (substitutionId && newSub) {
+            nextSubs[varId] = substitutionId;
+          } else {
+            delete nextSubs[varId];
+          }
+
+          const nextManual = { ...inst.manualSI };
+          const currentVal = nextManual[varId];
+          if (varDef && Number.isFinite(currentVal)) {
+            const baseSI =
+              oldSub && oldSub.fromUnitFamily === varDef.unitFamily
+                ? oldSub.toOriginalSI(currentVal)
+                : currentVal;
+            if (baseSI !== null && Number.isFinite(baseSI)) {
+              const converted =
+                newSub && newSub.fromUnitFamily === varDef.unitFamily
+                  ? newSub.fromOriginalSI(baseSI)
+                  : baseSI;
+              nextManual[varId] =
+                converted !== null && Number.isFinite(converted)
+                  ? converted
+                  : newSub?.defaultNewSI ?? varDef.defaultSI;
+            } else {
+              nextManual[varId] = newSub?.defaultNewSI ?? varDef.defaultSI;
+            }
+          }
+
+          return {
+            ...inst,
+            manualSI: nextManual,
+            substitutions:
+              Object.keys(nextSubs).length > 0 ? nextSubs : undefined,
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const handleSpawnAndLinkFormula = useCallback(
+    (targetInstanceId: string, targetVar: string, sourceFormulaId: string) => {
+      const srcFormula = FORMULA_MAP[sourceFormulaId];
+      if (!srcFormula) return;
+
+      const tgtInst = instances.find((i) => i.instanceId === targetInstanceId);
+      const tgtFormula = tgtInst ? FORMULA_MAP[tgtInst.formulaId] : undefined;
+      const tgtVarDef = tgtFormula?.variables.find((v) => v.id === targetVar);
+      const tgtSub = tgtVarDef
+        ? getSubstitutionById(tgtInst?.substitutions?.[targetVar])
+        : undefined;
+      const targetFamily =
+        tgtSub && tgtVarDef && tgtSub.fromUnitFamily === tgtVarDef.unitFamily
+          ? tgtSub.newUnitFamily
+          : tgtVarDef?.unitFamily;
+
+      const exactMatch = srcFormula.variables.find(
+        (v) =>
+          !v.isConstant &&
+          v.id === targetVar &&
+          Boolean(srcFormula.forms[v.id])
+      );
+      const familyMatch = targetFamily
+        ? srcFormula.variables.find(
+            (v) =>
+              !v.isConstant &&
+              v.unitFamily === targetFamily &&
+              Boolean(srcFormula.forms[v.id])
+          )
+        : undefined;
+      const chosenTargetVar =
+        exactMatch?.id ?? familyMatch?.id ?? srcFormula.defaultTarget;
+
+      const newId = `mod-${crypto.randomUUID().slice(0, 8)}`;
+      const basePos = tgtInst?.position ?? { x: 460, y: 120 };
+
+      setInstances((prev) => [
+        ...prev,
+        {
+          instanceId: newId,
+          formulaId: sourceFormulaId,
+          targetVar: chosenTargetVar,
+          manualSI: getDefaultSIValues(srcFormula),
+          position: {
+            x: Math.max(20, basePos.x - 430),
+            y: basePos.y + ((prev.length % 2) === 0 ? 0 : 40),
+          },
+        },
+      ]);
+      createLink(newId, targetInstanceId, targetVar);
+      setTimeout(() => {
+        rfInstanceRef.current?.fitView({ duration: 300, padding: 0.22 });
+      }, 50);
+    },
+    [instances, createLink]
+  );
+
   const handleAddFormula = useCallback((formulaId: string) => {
     const f = FORMULA_MAP[formulaId];
     if (!f) return;
@@ -401,6 +517,35 @@ export function ModelingLab({
     setInstances(nextInstances);
     setLinks([]);
     setFinalNodeId(nextInstances[nextInstances.length - 1]?.instanceId ?? null);
+  };
+
+  const handleAddAllNeededFormulas = () => {
+    const presentIds = new Set(instances.map((i) => i.formulaId));
+    const missing = canonicalFormulas.filter((f) => !presentIds.has(f.id));
+    if (missing.length === 0) return;
+
+    const startIdx = instances.length;
+    const added = missing.map((f, offset) => {
+      const idx = startIdx + offset;
+      return {
+        instanceId: `mod-${crypto.randomUUID().slice(0, 6)}-${f.id}`,
+        formulaId: f.id,
+        targetVar: f.defaultTarget,
+        manualSI: getDefaultSIValues(f),
+        position: {
+          x: 80 + (idx % 2) * 440,
+          y: 80 + Math.floor(idx / 2) * 430,
+        },
+      };
+    });
+    const merged = [...instances, ...added];
+    setInstances(merged);
+    if (!finalNodeId) {
+      setFinalNodeId(merged[merged.length - 1]?.instanceId ?? null);
+    }
+    setTimeout(() => {
+      rfInstanceRef.current?.fitView({ duration: 350, padding: 0.22 });
+    }, 60);
   };
 
   const handleApplyFullSolution = () => {
@@ -495,6 +640,8 @@ export function ModelingLab({
           onStartLinkFrom: handleStartLinkFrom,
           onCompleteLinkTo: handleCompleteLinkTo,
           onUnlinkVar: handleUnlinkVar,
+          onSubstituteVar: handleSubstituteVar,
+          onSpawnAndLinkFormula: handleSpawnAndLinkFormula,
         },
       })),
     [
@@ -509,6 +656,8 @@ export function ModelingLab({
       handleStartLinkFrom,
       handleCompleteLinkTo,
       handleUnlinkVar,
+      handleSubstituteVar,
+      handleSpawnAndLinkFormula,
     ]
   );
 
@@ -525,7 +674,13 @@ export function ModelingLab({
         const targetVarDef = targetFormula?.variables.find(
           (v) => v.id === link.targetVar
         );
-        const symbol = targetVarDef?.id ?? link.targetVar;
+        const targetSub = targetVarDef
+          ? getSubstitutionById(targetInst?.substitutions?.[link.targetVar])
+          : undefined;
+        const symbol =
+          targetSub && targetVarDef && targetSub.fromUnitFamily === targetVarDef.unitFamily
+            ? targetSub.id.split("->")[1] ?? targetVarDef.id
+            : targetVarDef?.id ?? link.targetVar;
         const valText =
           evalEdge?.valueSI !== null && evalEdge?.valueSI !== undefined
             ? `${symbol} = ${formatPhysicsNumber(evalEdge.valueSI)} ${evalEdge.unitLabel}`
@@ -644,7 +799,7 @@ export function ModelingLab({
               </div>
             )}
 
-            {/* Hints & Progressive Formula Hints */}
+            {/* Hints, All-Formulas & Formula-Order Helpers */}
             <div className="flex flex-wrap gap-2">
               {problem.hints.length > 0 && hintsShown < problem.hints.length && (
                 <Button
@@ -669,6 +824,28 @@ export function ModelingLab({
                     </span>
                   </Button>
                 )}
+              {canonicalFormulas.some(
+                (f) => !instances.some((inst) => inst.formulaId === f.id)
+              ) && (
+                <Button
+                  variant="outline"
+                  onClick={handleAddAllNeededFormulas}
+                  className="gap-1.5"
+                >
+                  <Layers className="size-4" />
+                  <span>Wstaw wszystkie potrzebne wzory</span>
+                </Button>
+              )}
+              {solutionOrderSteps.length > 1 && !orderHintShown && (
+                <Button
+                  variant="outline"
+                  onClick={() => setOrderHintShown(true)}
+                  className="gap-1.5"
+                >
+                  <ListOrdered className="size-4" />
+                  <span>Pokaż kolejność wzorów</span>
+                </Button>
+              )}
               {hintsShown >= problem.hints.length && (
                 <Button
                   onClick={handleApplyFullSolution}
@@ -684,7 +861,7 @@ export function ModelingLab({
               )}
             </div>
 
-            {(hintsShown > 0 || formulaHintsShown > 0) && (
+            {(hintsShown > 0 || formulaHintsShown > 0 || orderHintShown) && (
               <div className="space-y-3 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3">
                 {hintsShown > 0 && (
                   <div className="space-y-1.5">
@@ -693,6 +870,43 @@ export function ModelingLab({
                         {idx + 1}. {hint}
                       </p>
                     ))}
+                  </div>
+                )}
+
+                {orderHintShown && solutionOrderSteps.length > 0 && (
+                  <div className="space-y-2 border-t border-[#DCDCD9] pt-2.5 first:border-t-0 first:pt-0">
+                    <div className="font-semibold text-[#111111]">
+                      Kolejność użycia wzorów:
+                    </div>
+                    <div className="space-y-1.5">
+                      {solutionOrderSteps.map((step) => {
+                        const swatch = getFormulaGradient(
+                          step.domainId,
+                          step.formulaId,
+                          ATLAS_LAYOUT.positions[step.formulaId]?.indexInDomain ??
+                            0
+                        ).swatchHex;
+                        return (
+                          <div
+                            key={step.instanceId}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1.5"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="size-2.5 rounded-full shrink-0 border border-black/15"
+                                style={{ backgroundColor: swatch }}
+                              />
+                              <span className="truncate">
+                                {step.stepNumber}. {step.formulaName}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-[#666664]">
+                              → <Latex math={step.targetSymbolLatex} />
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 

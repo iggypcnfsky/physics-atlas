@@ -1,5 +1,6 @@
 import { computeFormulaTarget, getFormulaById } from "@/data/formulas";
 import { getBaseSIUnitLabel } from "@/lib/units";
+import { getSubstitutionById } from "@/lib/variable-substitutions";
 import type { ModelingNodeInstance, VariableLink } from "@/types/physics";
 
 export interface EvaluatedModelingNode {
@@ -86,14 +87,18 @@ export function evaluateModelingGraph(
   const evalNodes: Record<string, EvaluatedModelingNode> = {};
   const evalEdges: Record<string, EvaluatedModelingEdge> = {};
 
-  // Pre-seed every node with its manual values & constants
+  // Pre-seed every node with its manual values, constants & substituted defaults
   for (const inst of instances) {
     const formula = getFormulaById(inst.formulaId);
     const effectiveSI: Record<string, number> = { ...inst.manualSI };
     if (formula) {
       for (const v of formula.variables) {
         if (effectiveSI[v.id] === undefined) {
-          effectiveSI[v.id] = v.defaultSI;
+          const sub = getSubstitutionById(inst.substitutions?.[v.id]);
+          effectiveSI[v.id] =
+            sub && sub.fromUnitFamily === v.unitFamily
+              ? sub.defaultNewSI
+              : v.defaultSI;
         }
         if (v.isConstant) {
           effectiveSI[v.id] = v.defaultSI;
@@ -103,6 +108,13 @@ export function evaluateModelingGraph(
     const targetVariable = formula?.variables.find(
       (v) => v.id === inst.targetVar
     );
+    const targetSub = targetVariable
+      ? getSubstitutionById(inst.substitutions?.[inst.targetVar])
+      : undefined;
+    const outputUnitFamily =
+      targetSub && targetVariable && targetSub.fromUnitFamily === targetVariable.unitFamily
+        ? targetSub.newUnitFamily
+        : targetVariable?.unitFamily;
     evalNodes[inst.instanceId] = {
       instanceId: inst.instanceId,
       formulaId: inst.formulaId,
@@ -110,8 +122,8 @@ export function evaluateModelingGraph(
       effectiveSI,
       wiredInputVars: {},
       outputSI: null,
-      outputUnit: targetVariable
-        ? getBaseSIUnitLabel(targetVariable.unitFamily)
+      outputUnit: outputUnitFamily
+        ? getBaseSIUnitLabel(outputUnitFamily)
         : "—",
       inCycle: cycleNodeIds.includes(inst.instanceId),
       error: cycleNodeIds.includes(inst.instanceId)
@@ -131,14 +143,46 @@ export function evaluateModelingGraph(
       continue;
     }
 
-    const output = computeFormulaTarget(
-      formula,
-      inst.targetVar,
-      evalNode.effectiveSI
-    );
+    const rawInputsForFormula: Record<string, number> = {
+      ...evalNode.effectiveSI,
+    };
+    let subError: string | null = null;
+    for (const v of formula.variables) {
+      if (v.id === inst.targetVar || v.isConstant) continue;
+      const sub = getSubstitutionById(inst.substitutions?.[v.id]);
+      if (sub && sub.fromUnitFamily === v.unitFamily) {
+        const converted = sub.toOriginalSI(evalNode.effectiveSI[v.id]);
+        if (converted === null || !Number.isFinite(converted)) {
+          subError = "Nieprawidłowa wartość po podstawieniu (np. dzielenie przez zero)";
+          break;
+        }
+        rawInputsForFormula[v.id] = converted;
+      }
+    }
+
+    let output = subError
+      ? null
+      : computeFormulaTarget(formula, inst.targetVar, rawInputsForFormula);
+    if (output !== null) {
+      const targetVarDef = formula.variables.find(
+        (v) => v.id === inst.targetVar
+      );
+      const targetSub = targetVarDef
+        ? getSubstitutionById(inst.substitutions?.[inst.targetVar])
+        : undefined;
+      if (targetSub && targetVarDef && targetSub.fromUnitFamily === targetVarDef.unitFamily) {
+        const transformed = targetSub.fromOriginalSI(output);
+        output =
+          transformed !== null && Number.isFinite(transformed)
+            ? transformed
+            : null;
+      }
+    }
+
     evalNode.outputSI = output;
     if (output === null) {
-      evalNode.error = "Nieprawidłowe wartości wejściowe (np. dzielenie przez zero)";
+      evalNode.error =
+        subError ?? "Nieprawidłowe wartości wejściowe (np. dzielenie przez zero)";
     }
 
     const outgoing = adj.get(nodeId) ?? [];
@@ -151,6 +195,15 @@ export function evaluateModelingGraph(
       const targetVarDef = targetFormula?.variables.find(
         (v) => v.id === edge.targetVar
       );
+      const targetInputSub = targetVarDef
+        ? getSubstitutionById(targetInst?.substitutions?.[edge.targetVar])
+        : undefined;
+      const targetEdgeFamily =
+        targetInputSub &&
+        targetVarDef &&
+        targetInputSub.fromUnitFamily === targetVarDef.unitFamily
+          ? targetInputSub.newUnitFamily
+          : targetVarDef?.unitFamily;
 
       evalEdges[edge.id] = {
         id: edge.id,
@@ -158,8 +211,8 @@ export function evaluateModelingGraph(
         targetNodeId: edge.targetNodeId,
         targetVar: edge.targetVar,
         valueSI: output,
-        unitLabel: targetVarDef
-          ? getBaseSIUnitLabel(targetVarDef.unitFamily)
+        unitLabel: targetEdgeFamily
+          ? getBaseSIUnitLabel(targetEdgeFamily)
           : evalNode.outputUnit,
       };
 

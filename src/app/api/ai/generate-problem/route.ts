@@ -113,7 +113,8 @@ Zwróć wyłącznie czysty JSON o strukturze:
     }
   ]
 }
-WAŻNE dla solutionSteps: używaj wyłącznie dokładnych id wzorów i id zmiennych z katalogu, wszystkie wartości w inputsSI muszą być liczbami w układzie SI (np. m/s zamiast km/h, K zamiast °C, kg zamiast g, rad zamiast stopni). Jeśli zmienna jest przekazana przez linksFrom z wcześniejszego kroku (indeks 0..N-1), podaj jej targetVar w linksFrom.`;
+WAŻNE dla solutionSteps: używaj wyłącznie dokładnych id wzorów i id zmiennych z katalogu, wszystkie wartości w inputsSI muszą być liczbami w układzie SI (np. m/s zamiast km/h, K zamiast °C, kg zamiast g, rad zamiast stopni). Jeśli zmienna jest przekazana przez linksFrom z wcześniejszego kroku (indeks 0..N-1), podaj jej targetVar w linksFrom.
+Upewnij się też, że canonicalFormulaIds tworzy zamknięty łańcuch zmiennych wraz ze wzorami pomostowymi (np. jeśli przechodzisz z f przez ω do T, dodaj także kin-period-omega).`;
 
     const selectedDetail = validSelected
       .map((id) => {
