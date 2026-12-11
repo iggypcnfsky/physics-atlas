@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from "react";
 import {
   Background,
   BackgroundVariant,
-  Controls,
   EdgeLabelRenderer,
   ReactFlow,
   getBezierPath,
@@ -750,7 +749,6 @@ export function ModelingLab({
             color="#A8A8A2"
             bgColor="#ECECEB"
           />
-          <Controls showInteractive={false} />
         </ReactFlow>
       </div>
 

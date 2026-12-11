@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Background,
   BackgroundVariant,
-  Controls,
   ReactFlow,
   ReactFlowProvider,
   useNodesState,
@@ -844,7 +843,6 @@ function AtlasWorkspace() {
                 color="#A8A8A2"
                 bgColor="#ECECEB"
               />
-              <Controls position="bottom-right" showInteractive={false} />
             </ReactFlow>
           </AtlasCanvasContext.Provider>
         </div>
