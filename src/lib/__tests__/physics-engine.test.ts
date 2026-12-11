@@ -96,6 +96,19 @@ describe("Gradients, Contrast & Macro-Continent Layout", () => {
       expect(g1.swatchHex).toMatch(/^#[0-9a-f]{6}$/i);
     }
 
+    for (const d of DOMAINS) {
+      const domainFormulas = FORMULAS.filter((f) => f.domainId === d.id);
+      const swatches = domainFormulas.map((f) => {
+        const pos = ATLAS_LAYOUT.positions[f.id];
+        return getFormulaGradient(f.domainId, f.id, pos.indexInDomain);
+      });
+      const darkCount = swatches.filter((s) => s.isDark).length;
+      expect(darkCount).toBeGreaterThanOrEqual(1);
+      expect(darkCount).toBeLessThanOrEqual(domainFormulas.length - 3);
+      const uniqueSwatches = new Set(swatches.map((s) => s.swatchHex));
+      expect(uniqueSwatches.size).toBe(domainFormulas.length);
+    }
+
     expect(contrastRatio(1, 0)).toBeCloseTo(21, 1);
   });
 
