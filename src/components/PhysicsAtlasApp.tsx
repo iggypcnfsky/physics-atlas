@@ -54,10 +54,13 @@ import {
   type AtlasLayoutMode,
 } from "@/lib/layout";
 import { selectClosestHandles } from "@/lib/edge-routing";
+import type { ProblemDiagramSpec } from "@/lib/diagram-spec";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
 import {
+  loadLocalDiagram,
   loadLocalHistory,
   loadLocalSettings,
+  updateLocalHistoryDiagram,
   upsertLocalHistory,
   type LocalHistoryEntry,
   type LocalSettings,
@@ -156,6 +159,7 @@ function AtlasWorkspace() {
   const [activeProblem, setActiveProblem] = useState<GeneratedProblem | null>(
     null
   );
+  const [stage1CardOpen, setStage1CardOpen] = useState(false);
   const [stage1Eval, setStage1Eval] = useState<Stage1Evaluation | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
   const [generatingMode, setGeneratingMode] = useState<
@@ -479,17 +483,22 @@ function AtlasWorkspace() {
 
   const handleOpenChatProblemInGame = useCallback(
     (prob: GeneratedProblem, startEmpty = true) => {
-      setActiveProblem(prob);
+      const cachedDiagram = prob.diagram ?? loadLocalDiagram(prob.id);
+      const resolvedProblem = cachedDiagram
+        ? { ...prob, diagram: cachedDiagram }
+        : prob;
+      setActiveProblem(resolvedProblem);
       setStage1Eval(null);
       setHintsShown(0);
       setSelectedIds([]);
       setFocusedId(null);
       setAiHighlightedIds([]);
+      setStage1CardOpen(false);
       setModelingStartEmpty(startEmpty);
       setModelingAutoSolve(false);
       setHistoryEntries(
         upsertLocalHistory({
-          problem: prob,
+          problem: resolvedProblem,
           updatedAt: new Date().toISOString(),
         })
       );
@@ -567,15 +576,18 @@ function AtlasWorkspace() {
       if (mode === "random") {
         setSelectedIds([]);
         setFocusedId(null);
+        setStage1CardOpen(false);
         setModelingStartEmpty(true);
         setModelingAutoSolve(false);
         setScreen("modeling");
       } else if (mode === "forward") {
+        setStage1CardOpen(false);
         setModelingStartEmpty(Boolean(options?.forceStartEmpty));
         setModelingAutoSolve(false);
         setScreen("modeling");
       } else {
         // In Reverse Game Mode, clear selections so user must identify formulas on the map
+        setStage1CardOpen(true);
         setModelingStartEmpty(false);
         setModelingAutoSolve(false);
         setSelectedIds([]);
@@ -671,6 +683,21 @@ function AtlasWorkspace() {
     );
   };
 
+  const handleSaveDiagram = useCallback(
+    (problemId: string, diagram: ProblemDiagramSpec) => {
+      setActiveProblem((prev) =>
+        prev && prev.id === problemId ? { ...prev, diagram } : prev
+      );
+      setHistoryEntries((prev) => {
+        const existing =
+          prev.find((e) => e.problem.id === problemId)?.problem ??
+          (activeProblem?.id === problemId ? activeProblem : undefined);
+        return updateLocalHistoryDiagram(problemId, diagram, existing);
+      });
+    },
+    [activeProblem]
+  );
+
   const filteredSearchFormulas = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return FORMULAS;
@@ -702,6 +729,7 @@ function AtlasWorkspace() {
           model={settings.model}
           onBackToMap={() => setScreen("atlas")}
           onSaveAttempt={handleSaveStage2}
+          onSaveDiagram={handleSaveDiagram}
           generatingNewProblem={generating}
           generateError={errorToast}
           onDismissGenerateError={() => setErrorToast(null)}
@@ -979,7 +1007,7 @@ function AtlasWorkspace() {
       )}
 
       {/* Floating Game Mode Stage 1 Card */}
-      {activeProblem && (
+      {stage1CardOpen && activeProblem && (
         <aside className="absolute top-18 sm:top-20 right-3 z-30 w-[calc(100%-1.5rem)] sm:w-[390px] max-h-[calc(100vh-7rem)] sm:max-h-[calc(100vh-11rem)] flex flex-col rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] shadow-lg">
           <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
@@ -1006,6 +1034,7 @@ function AtlasWorkspace() {
               <button
                 type="button"
                 onClick={() => {
+                  setStage1CardOpen(false);
                   setActiveProblem(null);
                   setStage1Eval(null);
                   setSelectedIds([]);
@@ -1377,13 +1406,21 @@ function AtlasWorkspace() {
         onOpenChange={setHistoryOpen}
         localEntries={historyEntries}
         onOpenProblem={(prob) => {
-          setActiveProblem(prob);
+          const cachedDiagram = prob.diagram ?? loadLocalDiagram(prob.id);
+          const resolvedProblem = cachedDiagram
+            ? { ...prob, diagram: cachedDiagram }
+            : prob;
+          setActiveProblem(resolvedProblem);
           setStage1Eval(null);
           setHintsShown(0);
           setSelectedIds([]);
+          setFocusedId(null);
+          setAiHighlightedIds([]);
+          setStage1CardOpen(false);
           setModelingStartEmpty(false);
           setModelingAutoSolve(false);
-          setScreen("atlas");
+          setHistoryOpen(false);
+          setScreen("modeling");
         }}
       />
 

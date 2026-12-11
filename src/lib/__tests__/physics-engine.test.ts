@@ -23,6 +23,13 @@ import {
   computeDiagramViewBox,
   sanitizeDiagramSpec,
 } from "@/lib/diagram-spec";
+import {
+  loadLocalDiagram,
+  loadLocalHistory,
+  saveLocalDiagram,
+  updateLocalHistoryDiagram,
+  upsertLocalHistory,
+} from "@/lib/storage";
 import { createSentinelSplitter } from "@/lib/chat-stream";
 import {
   parseInlineMarkdownMath,
@@ -1112,5 +1119,79 @@ describe("AI Problem Schematic Spec & Geometry", () => {
     expect(vb.height).toBeGreaterThanOrEqual(150);
     expect(vb.x).toBeLessThan(60);
     expect(vb.y).toBeLessThan(140);
+  });
+
+  it("persists diagrams in local storage and preserves them across history upserts", () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    };
+
+    try {
+      const sampleDiagram = sanitizeDiagramSpec({
+        caption: "Klocek na sprężynie",
+        elements: [
+          { type: "ground", x1: 45, y1: 185, x2: 355, y2: 185, hatchSide: "below" },
+          { type: "box", x: 200, y: 165, width: 50, height: 40, label: "m" },
+        ],
+      });
+
+      const baseProblem: GeneratedProblem = {
+        id: "prob-diagram-persist-1",
+        mode: "forward",
+        difficulty: "inżynierski",
+        domainIds: ["kinematics"],
+        title: "Zadanie testowe",
+        statement: "Oblicz prędkość.",
+        givenValues: [{ symbol: "a", label: "Przyspieszenie", value: 2, unit: "m/s²" }],
+        targetVariable: { symbol: "v", label: "Prędkość", unit: "m/s" },
+        expectedAnswer: 10,
+        canonicalFormulaIds: ["kin-accel-vel"],
+        alternativePaths: [],
+        hints: [],
+        solutionSummary: "v = at",
+      };
+
+      upsertLocalHistory({
+        problem: baseProblem,
+        updatedAt: new Date().toISOString(),
+      });
+
+      saveLocalDiagram(baseProblem.id, sampleDiagram);
+      expect(loadLocalDiagram(baseProblem.id)?.elements).toHaveLength(2);
+
+      updateLocalHistoryDiagram(baseProblem.id, sampleDiagram, baseProblem);
+      // Subsequent upsert without diagram (e.g. saving Stage 2 result) must retain saved diagram
+      upsertLocalHistory({
+        problem: baseProblem,
+        stage2: {
+          isCorrect: true,
+          relativeErrorPct: 0,
+          expectedAnswer: 10,
+          submittedSI: 10,
+          feedback: "Dobrze",
+        },
+        updatedAt: new Date().toISOString(),
+      });
+
+      const saved = loadLocalHistory().find((e) => e.problem.id === baseProblem.id);
+      expect(saved?.problem.diagram?.elements).toHaveLength(2);
+      expect(saved?.stage2?.isCorrect).toBe(true);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
   });
 });

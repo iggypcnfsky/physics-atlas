@@ -11,7 +11,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { DOMAIN_MAP } from "@/data/domains";
-import type { LocalHistoryEntry } from "@/lib/storage";
+import { loadAllLocalDiagrams, type LocalHistoryEntry } from "@/lib/storage";
 import type { DomainId, GeneratedProblem } from "@/types/physics";
 
 interface HistorySheetProps {
@@ -34,6 +34,7 @@ export function HistorySheet({
   onOpenProblem,
 }: HistorySheetProps) {
   const [remote, setRemote] = useState<RemoteHistoryResponse | null>(null);
+  const [remoteFetchedAt, setRemoteFetchedAt] = useState(0);
   const [loading, setLoading] = useState(false);
 
   const fetchHistory = async () => {
@@ -43,6 +44,7 @@ export function HistorySheet({
       if (res.ok) {
         const data = (await res.json()) as RemoteHistoryResponse;
         setRemote(data);
+        setRemoteFetchedAt(Date.now());
       }
     } catch {
       // Fall back to local entries seamlessly
@@ -57,7 +59,10 @@ export function HistorySheet({
     fetch("/api/history")
       .then((res) => (res.ok ? (res.json() as Promise<RemoteHistoryResponse>) : null))
       .then((data) => {
-        if (active && data) setRemote(data);
+        if (active && data) {
+          setRemote(data);
+          setRemoteFetchedAt(Date.now());
+        }
       })
       .catch(() => {});
     return () => {
@@ -71,8 +76,18 @@ export function HistorySheet({
       map.set(p.id, p);
     }
     for (const entry of localEntries) {
-      if (!map.has(entry.problem.id)) {
+      const existing = map.get(entry.problem.id);
+      if (!existing) {
         map.set(entry.problem.id, entry.problem);
+      } else if (!existing.diagram && entry.problem.diagram) {
+        map.set(entry.problem.id, { ...existing, diagram: entry.problem.diagram });
+      }
+    }
+    const localDiagrams = loadAllLocalDiagrams();
+    for (const [id, prob] of map.entries()) {
+      const cached = localDiagrams[id];
+      if (cached && (!prob.diagram || cached.updatedAt > remoteFetchedAt)) {
+        map.set(id, { ...prob, diagram: cached.diagram });
       }
     }
     return Array.from(map.values());

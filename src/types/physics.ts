@@ -1,3 +1,5 @@
+import type { ProblemDiagramSpec } from "@/lib/diagram-spec";
+
 export type DomainId =
   | "kinematics"
   | "dynamics"
@@ -134,6 +136,7 @@ export interface GeneratedProblem {
   hints: string[];
   solutionSummary: string;
   solutionSteps?: SolutionStepBlueprint[];
+  diagram?: ProblemDiagramSpec | null;
   modelUsed?: string;
   createdAt?: string;
 }

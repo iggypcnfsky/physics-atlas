@@ -7,6 +7,7 @@ import {
   jsonb,
   timestamp,
 } from "drizzle-orm/pg-core";
+import type { ProblemDiagramSpec } from "@/lib/diagram-spec";
 import type {
   DomainId,
   ModelingNodeInstance,
@@ -37,6 +38,7 @@ export const problems = pgTable("problems", {
   hints: jsonb("hints").$type<string[]>().notNull(),
   solutionSummary: text("solution_summary").notNull(),
   solutionSteps: jsonb("solution_steps").$type<SolutionStepBlueprint[] | null>(),
+  diagram: jsonb("diagram").$type<ProblemDiagramSpec | null>(),
   modelUsed: text("model_used").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

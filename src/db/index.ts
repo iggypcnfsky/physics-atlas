@@ -45,12 +45,16 @@ export async function ensureSchema(): Promise<void> {
           hints JSONB NOT NULL,
           solution_summary TEXT NOT NULL,
           solution_steps JSONB,
+          diagram JSONB,
           model_used TEXT NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
       await poolInstance!.query(`
         ALTER TABLE problems ADD COLUMN IF NOT EXISTS solution_steps JSONB;
+      `);
+      await poolInstance!.query(`
+        ALTER TABLE problems ADD COLUMN IF NOT EXISTS diagram JSONB;
       `);
       await poolInstance!.query(`
         CREATE TABLE IF NOT EXISTS attempts (

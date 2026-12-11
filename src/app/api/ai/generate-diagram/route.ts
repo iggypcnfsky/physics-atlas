@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { ensureSchema, getDb, isDatabaseConfigured } from "@/db";
+import { problems } from "@/db/schema";
 import { sanitizeDiagramSpec } from "@/lib/diagram-spec";
 import {
   callOpenRouterJson,
@@ -8,6 +11,7 @@ import {
 } from "@/lib/openrouter";
 
 const RequestSchema = z.object({
+  problemId: z.string().min(1).max(200).optional(),
   title: z.string().min(1).max(300),
   statement: z.string().min(1).max(4000),
   givenValues: z
@@ -104,6 +108,22 @@ Szukane: ${targetText}`;
     });
 
     const diagram = sanitizeDiagramSpec(raw);
+
+    if (body.problemId && isDatabaseConfigured()) {
+      try {
+        await ensureSchema();
+        const db = getDb();
+        if (db) {
+          await db
+            .update(problems)
+            .set({ diagram })
+            .where(eq(problems.id, body.problemId));
+        }
+      } catch {
+        // Non-fatal: return diagram even if DB persistence fails
+      }
+    }
+
     return NextResponse.json({ diagram });
   } catch (err) {
     const message =

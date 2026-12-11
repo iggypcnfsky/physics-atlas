@@ -59,6 +59,7 @@ import {
   buildProblemSolution,
   type BuiltSolution,
 } from "@/lib/solution-builder";
+import { loadLocalDiagram, saveLocalDiagram } from "@/lib/storage";
 import {
   getEffectiveVariableMeta,
   getSubstitutionById,
@@ -160,6 +161,7 @@ interface ModelingLabProps {
   model: string;
   onBackToMap: () => void;
   onSaveAttempt: (evalResult: Stage2Evaluation) => void;
+  onSaveDiagram?: (problemId: string, diagram: ProblemDiagramSpec) => void;
   onGenerateNewProblem?: () => void;
   generatingNewProblem?: boolean;
   generateError?: string | null;
@@ -175,6 +177,7 @@ export function ModelingLab({
   model,
   onBackToMap,
   onSaveAttempt,
+  onSaveDiagram,
   onGenerateNewProblem,
   generatingNewProblem = false,
   generateError = null,
@@ -266,7 +269,9 @@ export function ModelingLab({
   const [submitting, setSubmitting] = useState(false);
   const [evaluation, setEvaluation] = useState<Stage2Evaluation | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [diagram, setDiagram] = useState<ProblemDiagramSpec | null>(null);
+  const [diagram, setDiagram] = useState<ProblemDiagramSpec | null>(
+    () => problem.diagram ?? loadLocalDiagram(problem.id)
+  );
   const [diagramVisible, setDiagramVisible] = useState(true);
   const [diagramModalOpen, setDiagramModalOpen] = useState(false);
   const [generatingDiagram, setGeneratingDiagram] = useState(false);
@@ -290,6 +295,7 @@ export function ModelingLab({
         method: "POST",
         headers,
         body: JSON.stringify({
+          problemId: problem.id,
           title: problem.title,
           statement: problem.statement,
           givenValues: problem.givenValues,
@@ -305,6 +311,8 @@ export function ModelingLab({
       }
       setDiagram(json.diagram);
       setDiagramVisible(true);
+      saveLocalDiagram(problem.id, json.diagram);
+      onSaveDiagram?.(problem.id, json.diagram);
     } catch (err) {
       setDiagramError(
         err instanceof Error ? err.message : "Błąd generowania schematu."
