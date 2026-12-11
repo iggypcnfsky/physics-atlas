@@ -264,13 +264,7 @@ export function FormulaCardBody({
             : "px-11 py-12",
         ].join(" ")}
       >
-        <div
-          className={
-            compactMobile
-              ? "max-w-full overflow-x-auto py-1"
-              : "whitespace-nowrap overflow-visible py-1"
-          }
-        >
+        <div className="max-w-full whitespace-nowrap overflow-visible py-2">
           <Latex math={activeForm.latex} displayMode />
         </div>
         {substitutedSummaryLatex && (

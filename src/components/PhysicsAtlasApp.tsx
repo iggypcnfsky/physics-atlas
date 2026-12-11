@@ -436,8 +436,8 @@ function AtlasWorkspace() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#ECECEB] text-[#111111]">
       {/* Top Monochrome Editorial Bar */}
       <header className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2.5 sm:px-3 py-1.5 shadow-sm backdrop-blur-xs min-w-0">
-          <span className="font-semibold text-[16px] px-1 truncate">
+        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2.5 sm:px-3 py-1.5 shadow-sm backdrop-blur-xs">
+          <span className="font-semibold text-[16px] px-1 whitespace-nowrap">
             Atlas fizyki
           </span>
           <span className="text-[#DCDCD9] hidden sm:inline">|</span>
@@ -469,13 +469,15 @@ function AtlasWorkspace() {
           {/* Mobile Canvas / List switch */}
           <Button
             variant="outline"
+            size="icon"
             onClick={() =>
               setMobileView((v) => (v === "canvas" ? "list" : "canvas"))
             }
-            className="md:hidden gap-1.5 px-2.5 shrink-0"
+            className="md:hidden shrink-0"
+            title={mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"}
+            aria-label={mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"}
           >
             <LayoutGrid className="size-4" />
-            <span>{mobileView === "canvas" ? "Lista" : "Mapa"}</span>
           </Button>
         </div>
 

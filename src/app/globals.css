@@ -83,7 +83,7 @@
 }
 
 .formula-display-mobile .formula-display {
-  font-size: clamp(20px, 5.8vw, 32px);
+  font-size: clamp(19px, 5.2vw, 28px);
 }
 
 .formula-display .katex-display {
