@@ -2,8 +2,9 @@
 
 import { memo, useMemo, useState } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { Check, Info, RotateCcw, SlidersHorizontal, Eye } from "lucide-react";
+import { Check, Info, Play, RotateCcw, SlidersHorizontal, Eye } from "lucide-react";
 import { useAtlasCanvas } from "@/components/AtlasCanvasContext";
+import { FormulaVisualizer } from "@/components/FormulaVisualizer";
 import { Latex } from "@/components/Latex";
 import { DOMAIN_MAP } from "@/data/domains";
 import {
@@ -50,6 +51,7 @@ export function FormulaCardBody({
   compactMobile = false,
 }: FormulaCardBodyProps) {
   const [showCallouts, setShowCallouts] = useState(false);
+  const [showViz, setShowViz] = useState(false);
   const [showSim, setShowSim] = useState(false);
   const [showSubstituted, setShowSubstituted] = useState(false);
   const [targetVar, setTargetVar] = useState(formula.defaultTarget);
@@ -71,20 +73,27 @@ export function FormulaCardBody({
     [formula, targetVar, siValues]
   );
 
-  const isExpanded = showCallouts || showSim;
+  const isExpanded = showCallouts || showViz || showSim;
 
   const toggleCallouts = (e: React.MouseEvent) => {
     e.stopPropagation();
     const next = !showCallouts;
     setShowCallouts(next);
-    onExpandChange?.(formula.id, next || showSim);
+    onExpandChange?.(formula.id, next || showViz || showSim);
+  };
+
+  const toggleViz = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !showViz;
+    setShowViz(next);
+    onExpandChange?.(formula.id, showCallouts || next || showSim);
   };
 
   const toggleSim = (e: React.MouseEvent) => {
     e.stopPropagation();
     const next = !showSim;
     setShowSim(next);
-    onExpandChange?.(formula.id, showCallouts || next);
+    onExpandChange?.(formula.id, showCallouts || showViz || next);
   };
 
   const cycleUnit = (varId: string, familyLen: number) => {
@@ -134,28 +143,31 @@ export function FormulaCardBody({
         borderColor: isPicked ? "#111111" : gradient.borderColor,
       }}
       className={[
-        "group relative rounded-2xl border transition-all duration-200 select-none cursor-grab active:cursor-grabbing",
+        "group relative rounded-2xl border transition-all duration-200 select-none",
+        compactMobile ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
         compactMobile
           ? "w-full"
           : isExpanded
           ? "min-w-[440px] w-max max-w-[640px]"
           : "min-w-[340px] w-max",
-        isExpanded ? "min-h-[210px]" : "min-h-[205px]",
+        isExpanded ? "min-h-[210px]" : compactMobile ? "min-h-[172px]" : "min-h-[205px]",
         isPicked
           ? "ring-2 ring-[#111111] ring-offset-2 ring-offset-[#ECECEB] shadow-md"
           : isHighlighted
           ? "ring-1 ring-[#111111]/60 shadow-sm"
           : "shadow-[0_2px_10px_rgba(17,17,17,0.06)] hover:shadow-[0_6px_20px_rgba(17,17,17,0.1)]",
-        dimmed ? "opacity-35" : "opacity-100",
+        dimmed
+          ? "opacity-[0.18] saturate-[0.3] scale-[0.985] hover:opacity-55"
+          : "opacity-100",
       ].join(" ")}
     >
-      {/* Top chrome: quiet title on hover/active + two corner toggles */}
-      <div className="flex items-start justify-between gap-2 px-5 pt-4">
+      {/* Top chrome: quiet title on hover/active + three corner toggles */}
+      <div className="flex items-start justify-between gap-2 px-4 sm:px-5 pt-4">
         <div className="min-w-0 flex-1">
           <div
             className={[
               "flex items-center gap-2 transition-opacity duration-150",
-              isExpanded || isPicked || isHighlighted
+              isExpanded || isPicked || isHighlighted || compactMobile
                 ? "opacity-100"
                 : "opacity-0 group-hover:opacity-100",
             ].join(" ")}
@@ -195,10 +207,30 @@ export function FormulaCardBody({
                   : "#FAFAFA"
                 : gradient.ink,
             }}
-            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors cursor-pointer"
+            className="inline-flex size-9 sm:size-8 items-center justify-center rounded-lg transition-colors cursor-pointer"
             title="Objaśnienie zmiennych (call-outy)"
           >
             <Info className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleViz}
+            aria-label="Wizualizacja zjawiska"
+            aria-pressed={showViz}
+            style={{
+              backgroundColor: showViz
+                ? gradient.ink
+                : gradient.surfaceOverlay,
+              color: showViz
+                ? gradient.isDark
+                  ? "#111111"
+                  : "#FAFAFA"
+                : gradient.ink,
+            }}
+            className="inline-flex size-9 sm:size-8 items-center justify-center rounded-lg transition-colors cursor-pointer"
+            title="Animacja i zastosowanie w praktyce"
+          >
+            <Play className="size-4" />
           </button>
           <button
             type="button"
@@ -213,7 +245,7 @@ export function FormulaCardBody({
                   : "#FAFAFA"
                 : gradient.ink,
             }}
-            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors cursor-pointer"
+            className="inline-flex size-9 sm:size-8 items-center justify-center rounded-lg transition-colors cursor-pointer"
             title="Podstaw liczby i symuluj"
           >
             <SlidersHorizontal className="size-4" />
@@ -225,10 +257,20 @@ export function FormulaCardBody({
       <div
         className={[
           "flex flex-col items-center justify-center text-center",
-          isExpanded ? "px-9 py-8" : "px-11 py-12",
+          compactMobile
+            ? "px-4 py-8 formula-display-mobile"
+            : isExpanded
+            ? "px-9 py-8"
+            : "px-11 py-12",
         ].join(" ")}
       >
-        <div className="whitespace-nowrap overflow-visible py-1">
+        <div
+          className={
+            compactMobile
+              ? "max-w-full overflow-x-auto py-1"
+              : "whitespace-nowrap overflow-visible py-1"
+          }
+        >
           <Latex math={activeForm.latex} displayMode />
         </div>
         {substitutedSummaryLatex && (
@@ -243,6 +285,18 @@ export function FormulaCardBody({
           </div>
         )}
       </div>
+
+      {/* Expanded Live Physical Visualization inside the card */}
+      {showViz && (
+        <FormulaVisualizer
+          formulaId={formula.id}
+          siValues={siValues}
+          ink={gradient.ink}
+          inkMuted={gradient.inkMuted}
+          surfaceOverlay={gradient.surfaceOverlay}
+          borderColor={gradient.borderColor}
+        />
+      )}
 
       {/* Expanded Call-outs inside the card */}
       {showCallouts && (
@@ -543,6 +597,7 @@ export function FormulaCardBody({
 function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
   const {
     selectedIds,
+    focusedId,
     highlightedNeighborSet,
     onTogglePick,
     onExpandChange,
@@ -550,6 +605,8 @@ function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
 
   const isPicked = selectedIds.includes(data.formula.id);
   const isHighlighted = highlightedNeighborSet.has(data.formula.id);
+  const isGhost =
+    Boolean(focusedId) && !isHighlighted && !isPicked;
 
   return (
     <div className="relative pointer-events-auto">
@@ -563,7 +620,7 @@ function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
         indexInDomain={data.indexInDomain}
         isPicked={isPicked}
         isHighlighted={isHighlighted}
-        dimmed={false}
+        dimmed={isGhost}
         onTogglePick={onTogglePick}
         onExpandChange={onExpandChange}
       />

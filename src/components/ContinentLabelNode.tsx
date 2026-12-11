@@ -1,6 +1,7 @@
 "use client";
 
 import type { Node, NodeProps } from "@xyflow/react";
+import { useAtlasCanvas } from "@/components/AtlasCanvasContext";
 
 export type ContinentLabelNodeData = {
   name: string;
@@ -15,8 +16,16 @@ export type ContinentLabelNodeType = Node<
 export function ContinentLabelNode({
   data,
 }: NodeProps<ContinentLabelNodeType>) {
+  const { focusedId } = useAtlasCanvas();
+  const dimmed = Boolean(focusedId);
+
   return (
-    <div className="pointer-events-none select-none flex items-center gap-4">
+    <div
+      className={[
+        "pointer-events-none select-none flex items-center gap-4 transition-opacity duration-200",
+        dimmed ? "opacity-20" : "opacity-100",
+      ].join(" ")}
+    >
       <span
         className="size-4 rounded-full shrink-0 border border-black/15"
         style={{ backgroundColor: data.swatchHex }}

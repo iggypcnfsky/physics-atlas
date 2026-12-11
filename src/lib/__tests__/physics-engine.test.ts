@@ -9,6 +9,7 @@ import { contrastRatio, getFormulaGradient } from "@/lib/gradients";
 import { ATLAS_LAYOUT } from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
 import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
+import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import type { UnitFamily } from "@/types/physics";
 
 describe("Physics Formula Catalog & Algebraic Consistency", () => {
@@ -37,6 +38,10 @@ describe("Physics Formula Catalog & Algebraic Consistency", () => {
           expect(form.latex.trim().length).toBeGreaterThan(0);
         }
       }
+
+      const viz = FORMULA_VISUALIZATIONS[f.id];
+      expect(viz, `${f.id} missing visualization mapping`).toBeDefined();
+      expect(viz.realWorld.trim().length).toBeGreaterThan(5);
     }
   });
 

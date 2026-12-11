@@ -166,6 +166,7 @@ export function ModelingLab({
   const [submitting, setSubmitting] = useState(false);
   const [evaluation, setEvaluation] = useState<Stage2Evaluation | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<"problem" | "canvas">("canvas");
 
   const evaluationGraph = useMemo(
     () => evaluateModelingGraph(instances, links),
@@ -503,9 +504,48 @@ export function ModelingLab({
 
   return (
     <div className="relative flex h-full w-full flex-col md:flex-row bg-[#ECECEB]">
+      {/* Mobile-only top switcher between Treść zadania & Stół modelowania */}
+      <div className="md:hidden flex items-center justify-between gap-2 border-b border-[#DCDCD9] bg-[#FFFFFF] px-3 py-2 z-30">
+        <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
+          <ArrowLeft className="size-4" />
+          <span>Mapa</span>
+        </Button>
+        <div className="flex items-center gap-1 rounded-xl bg-[#F4F4F2] p-0.5">
+          <button
+            type="button"
+            onClick={() => setMobileTab("problem")}
+            className={[
+              "rounded-lg px-3 py-1 text-[16px] cursor-pointer",
+              mobileTab === "problem"
+                ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
+                : "text-[#666664]",
+            ].join(" ")}
+          >
+            Zadanie
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab("canvas")}
+            className={[
+              "rounded-lg px-3 py-1 text-[16px] cursor-pointer",
+              mobileTab === "canvas"
+                ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
+                : "text-[#666664]",
+            ].join(" ")}
+          >
+            Stół
+          </button>
+        </div>
+      </div>
+
       {/* Left Monochrome Problem & Verification Sidebar */}
-      <aside className="z-20 w-full md:w-[390px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex flex-col max-h-[45vh] md:max-h-full">
-        <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
+      <aside
+        className={[
+          "z-20 w-full md:w-[390px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex-col flex-1 md:flex-initial md:h-full",
+          mobileTab === "problem" ? "flex" : "hidden md:flex",
+        ].join(" ")}
+      >
+        <div className="hidden md:flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
           <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
             <ArrowLeft className="size-4" />
             <span>Wróć na mapę</span>
@@ -664,7 +704,12 @@ export function ModelingLab({
       </aside>
 
       {/* Right Interactive Modeling Canvas */}
-      <div className="relative flex-1 h-full">
+      <div
+        className={[
+          "relative flex-1 h-full",
+          mobileTab === "canvas" ? "block" : "hidden md:block",
+        ].join(" ")}
+      >
         <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs text-[16px]">
             <span>
@@ -700,9 +745,9 @@ export function ModelingLab({
         >
           <Background
             variant={BackgroundVariant.Dots}
-            gap={28}
-            size={2.4}
-            color="#BCBCB7"
+            gap={40}
+            size={3.2}
+            color="#A8A8A2"
             bgColor="#ECECEB"
           />
           <Controls showInteractive={false} />

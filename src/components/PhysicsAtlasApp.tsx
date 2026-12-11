@@ -15,6 +15,8 @@ import {
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Gamepad2,
   History,
@@ -48,6 +50,7 @@ import {
   type LocalSettings,
 } from "@/lib/storage";
 import type {
+  DomainId,
   GeneratedProblem,
   Stage1Evaluation,
   Stage2Evaluation,
@@ -105,6 +108,10 @@ function AtlasWorkspace() {
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
+  const [mobileDomainFilter, setMobileDomainFilter] = useState<DomainId | "all">(
+    "all"
+  );
+  const [mobileGameExpanded, setMobileGameExpanded] = useState(true);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
     INITIAL_ATLAS_NODES
   );
@@ -156,6 +163,9 @@ function AtlasWorkspace() {
       if (!active) return;
       setSettings(loadLocalSettings());
       setHistoryEntries(loadLocalHistory());
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        setMobileView("list");
+      }
     });
     fetch("/api/config")
       .then((r) => (r.ok ? r.json() : null))
@@ -425,15 +435,19 @@ function AtlasWorkspace() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#ECECEB] text-[#111111]">
       {/* Top Monochrome Editorial Bar */}
-      <header className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs">
-          <span className="font-semibold text-[16px] px-1">Atlas fizyki</span>
-          <span className="text-[#DCDCD9]">|</span>
+      <header className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2.5 sm:px-3 py-1.5 shadow-sm backdrop-blur-xs min-w-0">
+          <span className="font-semibold text-[16px] px-1 truncate">
+            Atlas fizyki
+          </span>
+          <span className="text-[#DCDCD9] hidden sm:inline">|</span>
 
           <Button
             variant="ghost"
             onClick={() => setSearchOpen(true)}
-            className="gap-1.5 px-2.5"
+            className="gap-1.5 px-2 sm:px-2.5"
+            title="Szukaj wzoru (⌘K)"
+            aria-label="Szukaj wzoru"
           >
             <Search className="size-4" />
             <span className="hidden sm:inline">Szukaj wzoru (⌘K)</span>
@@ -441,8 +455,11 @@ function AtlasWorkspace() {
 
           <Button
             variant="ghost"
-            onClick={() => fitView({ duration: 500, padding: 0.08 })}
-            className="gap-1.5 px-2.5"
+            onClick={() => {
+              setMobileView("canvas");
+              setTimeout(() => fitView({ duration: 500, padding: 0.08 }), 50);
+            }}
+            className="hidden sm:inline-flex gap-1.5 px-2.5"
             title="Pokaż całą mapę kontynentów"
           >
             <Compass className="size-4" />
@@ -455,7 +472,7 @@ function AtlasWorkspace() {
             onClick={() =>
               setMobileView((v) => (v === "canvas" ? "list" : "canvas"))
             }
-            className="md:hidden gap-1.5 px-2.5"
+            className="md:hidden gap-1.5 px-2.5 shrink-0"
           >
             <LayoutGrid className="size-4" />
             <span>{mobileView === "canvas" ? "Lista" : "Mapa"}</span>
@@ -463,7 +480,7 @@ function AtlasWorkspace() {
         </div>
 
         {/* Right Controls: Game Icon + History + Settings */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2.5 py-1.5 shadow-sm backdrop-blur-xs">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-2 sm:px-2.5 py-1.5 shadow-sm backdrop-blur-xs">
           <Button
             size="icon"
             onClick={() => handleGenerateProblem("reverse")}
@@ -515,7 +532,7 @@ function AtlasWorkspace() {
 
       {/* Floating Game Mode Stage 1 Card */}
       {activeProblem && (
-        <aside className="absolute top-20 right-3 z-30 w-[calc(100%-1.5rem)] sm:w-[390px] max-h-[calc(100vh-11rem)] flex flex-col rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/96 shadow-lg backdrop-blur-xs">
+        <aside className="absolute top-18 sm:top-20 right-3 z-30 w-[calc(100%-1.5rem)] sm:w-[390px] max-h-[calc(100vh-7rem)] sm:max-h-[calc(100vh-11rem)] flex flex-col rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/96 shadow-lg backdrop-blur-xs">
           <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
               <Gamepad2 className="size-4 shrink-0" />
@@ -525,21 +542,39 @@ function AtlasWorkspace() {
                   : "Zadanie z wybranych wzorów"}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveProblem(null);
-                setStage1Eval(null);
-                setSelectedIds([]);
-              }}
-              className="text-[#666664] hover:text-[#111111] cursor-pointer"
-              title="Zamknij tryb gry"
-            >
-              <X className="size-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileGameExpanded((e) => !e)}
+                className="md:hidden text-[#666664] hover:text-[#111111] cursor-pointer p-1"
+                title={mobileGameExpanded ? "Zwiń kartę zadania" : "Rozwiń kartę zadania"}
+              >
+                {mobileGameExpanded ? (
+                  <ChevronUp className="size-4" />
+                ) : (
+                  <ChevronDown className="size-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveProblem(null);
+                  setStage1Eval(null);
+                  setSelectedIds([]);
+                }}
+                className="text-[#666664] hover:text-[#111111] cursor-pointer p-1"
+                title="Zamknij tryb gry"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
           </div>
 
-          <ScrollArea className="flex-1 p-4">
+          <ScrollArea
+            className={`flex-1 p-4 ${
+              mobileGameExpanded ? "block" : "hidden md:block"
+            }`}
+          >
             <div className="space-y-3 text-[16px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{activeProblem.title}</span>
@@ -670,45 +705,96 @@ function AtlasWorkspace() {
 
       {/* Forward Mode Bottom Selection Pill (when NOT in reverse game mode) */}
       {!activeProblem && selectedIds.length > 0 && (
-        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#FFFFFF] px-3 py-2 shadow-lg">
-          <span className="px-2 text-[16px]">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] sm:w-auto flex items-center justify-between sm:justify-center gap-2 rounded-2xl border border-[#111111] bg-[#FFFFFF] px-3 py-2 shadow-lg">
+          <span className="px-1 sm:px-2 text-[16px] shrink-0">
             Wybrano: <span className="font-semibold">{selectedIds.length}</span>
           </span>
-          <Button
-            onClick={() => handleGenerateProblem("forward")}
-            disabled={generating}
-            className="gap-1.5"
-          >
-            {generating ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Sparkles className="size-4" />
-            )}
-            <span>
-              {generating
-                ? "Generuję zadanie..."
-                : `Wygeneruj zadanie (${selectedIds.length})`}
-            </span>
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => setSelectedIds([])}
-            className="px-2.5"
-          >
-            Wyczyść
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              onClick={() => handleGenerateProblem("forward")}
+              disabled={generating}
+              className="gap-1.5"
+            >
+              {generating ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Sparkles className="size-4" />
+              )}
+              <span>
+                {generating
+                  ? "Generuję..."
+                  : `Zadanie (${selectedIds.length})`}
+              </span>
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => setSelectedIds([])}
+              className="px-2 sm:px-2.5"
+            >
+              Wyczyść
+            </Button>
+          </div>
         </div>
       )}
 
       {/* Main Desktop/Mobile Canvas OR Mobile List Fallback */}
       {mobileView === "list" ? (
-        <div className="md:hidden h-full pt-20 pb-6 px-3 overflow-y-auto space-y-6">
-          {DOMAINS.map((dom) => {
+        <div className="md:hidden h-full pt-18 pb-24 px-3 overflow-y-auto space-y-5">
+          {/* Horizontal domain filter pills on mobile */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-3 px-3">
+            <button
+              type="button"
+              onClick={() => setMobileDomainFilter("all")}
+              className={[
+                "shrink-0 rounded-xl border px-3 py-1.5 text-[16px] cursor-pointer transition-colors",
+                mobileDomainFilter === "all"
+                  ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
+                  : "border-[#DCDCD9] bg-[#FFFFFF] text-[#111111]",
+              ].join(" ")}
+            >
+              Wszystkie
+            </button>
+            {DOMAINS.map((d) => {
+              const swatch = getFormulaGradient(d.id, d.id, 1).swatchHex;
+              const active = mobileDomainFilter === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setMobileDomainFilter(d.id)}
+                  className={[
+                    "shrink-0 inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[16px] cursor-pointer transition-colors",
+                    active
+                      ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
+                      : "border-[#DCDCD9] bg-[#FFFFFF] text-[#111111]",
+                  ].join(" ")}
+                >
+                  <span
+                    className="size-2.5 rounded-full shrink-0 border border-black/15"
+                    style={{ backgroundColor: swatch }}
+                  />
+                  <span>{d.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {DOMAINS.filter(
+            (dom) =>
+              mobileDomainFilter === "all" || dom.id === mobileDomainFilter
+          ).map((dom) => {
             const list = FORMULAS.filter((f) => f.domainId === dom.id);
+            const swatch = getFormulaGradient(dom.id, dom.id, 1).swatchHex;
             return (
               <section key={dom.id} className="space-y-3">
-                <div className="font-semibold text-[#111111] px-1">
-                  {dom.name} ({list.length})
+                <div className="flex items-center gap-2.5 px-1">
+                  <span
+                    className="size-3 rounded-full shrink-0 border border-black/15"
+                    style={{ backgroundColor: swatch }}
+                  />
+                  <span className="font-semibold text-[#111111]">
+                    {dom.name} ({list.length})
+                  </span>
                 </div>
                 <div className="space-y-3">
                   {list.map((f, idx) => (
@@ -751,9 +837,9 @@ function AtlasWorkspace() {
             >
               <Background
                 variant={BackgroundVariant.Dots}
-                gap={28}
-                size={2.4}
-                color="#BCBCB7"
+                gap={40}
+                size={3.2}
+                color="#A8A8A2"
                 bgColor="#ECECEB"
               />
               <Controls position="bottom-right" showInteractive={false} />
