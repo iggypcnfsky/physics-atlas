@@ -1,0 +1,741 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  EdgeLabelRenderer,
+  ReactFlow,
+  getBezierPath,
+  type Connection,
+  type Edge,
+  type EdgeProps,
+  type OnNodesChange,
+} from "@xyflow/react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Lightbulb,
+  Plus,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Latex } from "@/components/Latex";
+import { ModelingNode, type ModelingFlowNode } from "@/components/ModelingNode";
+import { DOMAIN_MAP } from "@/data/domains";
+import { FORMULAS, FORMULA_MAP, getDefaultSIValues } from "@/data/formulas";
+import { evaluateModelingGraph } from "@/lib/modeling-engine";
+import { formatPhysicsNumber } from "@/lib/units";
+import type {
+  GeneratedProblem,
+  ModelingNodeInstance,
+  Stage2Evaluation,
+  VariableLink,
+} from "@/types/physics";
+
+type ModelingEdgeData = {
+  label: string;
+  onDelete: (edgeId: string) => void;
+};
+
+type ModelingFlowEdge = Edge<ModelingEdgeData, "modelingEdge">;
+
+function ModelingEdgeComponent({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  data,
+}: EdgeProps<ModelingFlowEdge>) {
+  const [edgePath, labelX, labelY] = getBezierPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  });
+
+  return (
+    <>
+      <path
+        id={id}
+        d={edgePath}
+        fill="none"
+        stroke="#111111"
+        strokeWidth={2}
+        strokeDasharray="6 4"
+      />
+      <EdgeLabelRenderer>
+        <div
+          style={{
+            position: "absolute",
+            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            pointerEvents: "all",
+          }}
+          className="nodrag nopan flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1 text-[14px] text-[#111111] shadow-sm"
+        >
+          <span>{data?.label}</span>
+          <button
+            type="button"
+            onClick={() => data?.onDelete(id)}
+            className="text-[#666664] hover:text-[#111111] cursor-pointer"
+            title="Usuń połączenie"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+const nodeTypes = { modelingFormula: ModelingNode };
+const edgeTypes = { modelingEdge: ModelingEdgeComponent };
+
+interface ModelingLabProps {
+  problem: GeneratedProblem;
+  initialFormulaIds: string[];
+  openRouterKey: string;
+  model: string;
+  onBackToMap: () => void;
+  onSaveAttempt: (evalResult: Stage2Evaluation) => void;
+}
+
+export function ModelingLab({
+  problem,
+  initialFormulaIds,
+  openRouterKey,
+  model,
+  onBackToMap,
+  onSaveAttempt,
+}: ModelingLabProps) {
+  const [instances, setInstances] = useState<ModelingNodeInstance[]>(() => {
+    const seedIds =
+      initialFormulaIds.length > 0
+        ? initialFormulaIds
+        : problem.canonicalFormulaIds.slice(0, 2);
+
+    return seedIds
+      .filter((id) => Boolean(FORMULA_MAP[id]))
+      .map((formulaId, idx) => {
+        const f = FORMULA_MAP[formulaId];
+        return {
+          instanceId: `mod-${idx}-${formulaId}`,
+          formulaId,
+          targetVar: f.defaultTarget,
+          manualSI: getDefaultSIValues(f),
+          position: {
+            x: 80 + (idx % 2) * 440,
+            y: 80 + Math.floor(idx / 2) * 430,
+          },
+        };
+      });
+  });
+
+  const [links, setLinks] = useState<VariableLink[]>([]);
+  const [finalNodeId, setFinalNodeId] = useState<string | null>(
+    () => instances[instances.length - 1]?.instanceId ?? null
+  );
+  const [pendingSourceNodeId, setPendingSourceNodeId] = useState<string | null>(
+    null
+  );
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [hintsShown, setHintsShown] = useState(0);
+  const [showSolution, setShowSolution] = useState(false);
+  const [manualAnswer, setManualAnswer] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [evaluation, setEvaluation] = useState<Stage2Evaluation | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const evaluationGraph = useMemo(
+    () => evaluateModelingGraph(instances, links),
+    [instances, links]
+  );
+
+  const finalNodeOutput = finalNodeId
+    ? evaluationGraph.nodes[finalNodeId]?.outputSI ?? null
+    : null;
+
+  const handleNodesChange: OnNodesChange<ModelingFlowNode> = useCallback(
+    (changes) => {
+      const posUpdates = changes.getByType("position");
+      if (posUpdates.length === 0) return;
+      setInstances((prev) => {
+        let updated = prev;
+        for (const ch of posUpdates) {
+          if (ch.position) {
+            updated = updated.map((inst) =>
+              inst.instanceId === ch.id
+                ? { ...inst, position: ch.position! }
+                : inst
+            );
+          }
+        }
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleChangeTargetVar = useCallback(
+    (instanceId: string, varId: string) => {
+      setInstances((prev) =>
+        prev.map((inst) =>
+          inst.instanceId === instanceId ? { ...inst, targetVar: varId } : inst
+        )
+      );
+      // Remove any incoming link targeting the newly selected target variable
+      setLinks((prev) =>
+        prev.filter(
+          (l) => !(l.targetNodeId === instanceId && l.targetVar === varId)
+        )
+      );
+    },
+    []
+  );
+
+  const handleChangeManualSI = useCallback(
+    (instanceId: string, varId: string, siValue: number) => {
+      setInstances((prev) =>
+        prev.map((inst) =>
+          inst.instanceId === instanceId
+            ? {
+                ...inst,
+                manualSI: { ...inst.manualSI, [varId]: siValue },
+              }
+            : inst
+        )
+      );
+    },
+    []
+  );
+
+  const handleDuplicate = useCallback((instanceId: string) => {
+    setInstances((prev) => {
+      const src = prev.find((i) => i.instanceId === instanceId);
+      if (!src) return prev;
+      const newId = `mod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      return [
+        ...prev,
+        {
+          ...src,
+          instanceId: newId,
+          manualSI: { ...src.manualSI },
+          position: { x: src.position.x + 40, y: src.position.y + 40 },
+        },
+      ];
+    });
+  }, []);
+
+  const handleRemove = useCallback((instanceId: string) => {
+    setInstances((prev) => prev.filter((i) => i.instanceId !== instanceId));
+    setLinks((prev) =>
+      prev.filter(
+        (l) => l.sourceNodeId !== instanceId && l.targetNodeId !== instanceId
+      )
+    );
+    setFinalNodeId((curr) => (curr === instanceId ? null : curr));
+  }, []);
+
+  const handleStartLinkFrom = useCallback((instanceId: string) => {
+    setPendingSourceNodeId((curr) => (curr === instanceId ? null : instanceId));
+  }, []);
+
+  const createLink = useCallback(
+    (sourceNodeId: string, targetNodeId: string, targetVar: string) => {
+      if (sourceNodeId === targetNodeId) return;
+      setLinks((prev) => {
+        const filtered = prev.filter(
+          (l) => !(l.targetNodeId === targetNodeId && l.targetVar === targetVar)
+        );
+        return [
+          ...filtered,
+          {
+            id: `edge-${sourceNodeId}-${targetNodeId}-${targetVar}`,
+            sourceNodeId,
+            targetNodeId,
+            targetVar,
+          },
+        ];
+      });
+    },
+    []
+  );
+
+  const handleCompleteLinkTo = useCallback(
+    (targetInstanceId: string, targetVar: string) => {
+      if (!pendingSourceNodeId) return;
+      createLink(pendingSourceNodeId, targetInstanceId, targetVar);
+      setPendingSourceNodeId(null);
+    },
+    [pendingSourceNodeId, createLink]
+  );
+
+  const handleConnect = useCallback(
+    (connection: Connection) => {
+      if (!connection.source || !connection.target || !connection.targetHandle) {
+        return;
+      }
+      const targetVar = connection.targetHandle.replace(/^in:/, "");
+      createLink(connection.source, connection.target, targetVar);
+    },
+    [createLink]
+  );
+
+  const handleUnlinkVar = useCallback(
+    (targetInstanceId: string, targetVar: string) => {
+      setLinks((prev) =>
+        prev.filter(
+          (l) => !(l.targetNodeId === targetInstanceId && l.targetVar === targetVar)
+        )
+      );
+    },
+    []
+  );
+
+  const handleDeleteEdge = useCallback((edgeId: string) => {
+    setLinks((prev) => prev.filter((l) => l.id !== edgeId));
+  }, []);
+
+  const handleAddFormula = useCallback((formulaId: string) => {
+    const f = FORMULA_MAP[formulaId];
+    if (!f) return;
+    const newId = `mod-${crypto.randomUUID().slice(0, 8)}`;
+    setInstances((prev) => [
+      ...prev,
+      {
+        instanceId: newId,
+        formulaId,
+        targetVar: f.defaultTarget,
+        manualSI: getDefaultSIValues(f),
+        position: {
+          x: 120 + (prev.length % 3) * 380,
+          y: 120 + Math.floor(prev.length / 3) * 320,
+        },
+      },
+    ]);
+    setPickerOpen(false);
+    setPickerQuery("");
+  }, []);
+
+  const handleLoadCanonical = () => {
+    const nextInstances = problem.canonicalFormulaIds
+      .filter((id) => Boolean(FORMULA_MAP[id]))
+      .map((formulaId, idx) => {
+        const f = FORMULA_MAP[formulaId];
+        return {
+          instanceId: `canon-${idx}-${formulaId}`,
+          formulaId,
+          targetVar: f.defaultTarget,
+          manualSI: getDefaultSIValues(f),
+          position: {
+            x: 80 + (idx % 2) * 440,
+            y: 80 + Math.floor(idx / 2) * 430,
+          },
+        };
+      });
+    setInstances(nextInstances);
+    setLinks([]);
+    setFinalNodeId(nextInstances[nextInstances.length - 1]?.instanceId ?? null);
+  };
+
+  const handleSubmit = async () => {
+    setErrorMsg(null);
+    const parsedManual = parseFloat(manualAnswer);
+    const valueToSubmit = Number.isFinite(parsedManual)
+      ? parsedManual
+      : finalNodeOutput;
+
+    if (valueToSubmit === null || !Number.isFinite(valueToSubmit)) {
+      setErrorMsg(
+        "Wskaż wynik końcowy na jednym z nodów (ikona flagi) lub wpisz wynik liczbowy."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (openRouterKey) headers["x-openrouter-key"] = openRouterKey;
+      if (model) headers["x-openrouter-model"] = model;
+
+      const res = await fetch("/api/ai/evaluate-model", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          problemId: problem.id,
+          statement: problem.statement,
+          expectedAnswer: problem.expectedAnswer,
+          targetUnit: problem.targetVariable.unit,
+          submittedValue: valueToSubmit,
+          submittedUnit: problem.targetVariable.unit,
+          nodes: instances.map((inst) => ({
+            instanceId: inst.instanceId,
+            formulaId: inst.formulaId,
+            targetVar: inst.targetVar,
+            manualSI: evaluationGraph.nodes[inst.instanceId]?.effectiveSI ?? inst.manualSI,
+          })),
+          links,
+        }),
+      });
+      const json = (await res.json()) as {
+        evaluation?: Stage2Evaluation;
+        error?: string;
+      };
+      if (!res.ok || !json.evaluation) {
+        throw new Error(json.error || "Nie udało się ocenić rozwiązania.");
+      }
+      setEvaluation(json.evaluation);
+      onSaveAttempt(json.evaluation);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Błąd sprawdzania rozwiązania."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const flowNodes: ModelingFlowNode[] = useMemo(
+    () =>
+      instances.map((inst) => ({
+        id: inst.instanceId,
+        type: "modelingFormula",
+        position: inst.position,
+        data: {
+          instance: inst,
+          indexInDomain: FORMULAS.findIndex((f) => f.id === inst.formulaId),
+          evaluated: evaluationGraph.nodes[inst.instanceId],
+          isFinalNode: finalNodeId === inst.instanceId,
+          pendingSourceNodeId,
+          onChangeTargetVar: handleChangeTargetVar,
+          onChangeManualSI: handleChangeManualSI,
+          onDuplicate: handleDuplicate,
+          onRemove: handleRemove,
+          onSetFinalNode: setFinalNodeId,
+          onStartLinkFrom: handleStartLinkFrom,
+          onCompleteLinkTo: handleCompleteLinkTo,
+          onUnlinkVar: handleUnlinkVar,
+        },
+      })),
+    [
+      instances,
+      evaluationGraph.nodes,
+      finalNodeId,
+      pendingSourceNodeId,
+      handleChangeTargetVar,
+      handleChangeManualSI,
+      handleDuplicate,
+      handleRemove,
+      handleStartLinkFrom,
+      handleCompleteLinkTo,
+      handleUnlinkVar,
+    ]
+  );
+
+  const flowEdges: ModelingFlowEdge[] = useMemo(
+    () =>
+      links.map((link) => {
+        const evalEdge = evaluationGraph.edges[link.id];
+        const targetInst = instances.find(
+          (i) => i.instanceId === link.targetNodeId
+        );
+        const targetFormula = targetInst
+          ? FORMULA_MAP[targetInst.formulaId]
+          : undefined;
+        const targetVarDef = targetFormula?.variables.find(
+          (v) => v.id === link.targetVar
+        );
+        const symbol = targetVarDef?.id ?? link.targetVar;
+        const valText =
+          evalEdge?.valueSI !== null && evalEdge?.valueSI !== undefined
+            ? `${symbol} = ${formatPhysicsNumber(evalEdge.valueSI)} ${evalEdge.unitLabel}`
+            : `${symbol} = ?`;
+
+        return {
+          id: link.id,
+          type: "modelingEdge",
+          source: link.sourceNodeId,
+          sourceHandle: "out",
+          target: link.targetNodeId,
+          targetHandle: `in:${link.targetVar}`,
+          data: {
+            label: valText,
+            onDelete: handleDeleteEdge,
+          },
+        };
+      }),
+    [links, evaluationGraph.edges, instances, handleDeleteEdge]
+  );
+
+  const filteredPickerFormulas = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return FORMULAS;
+    return FORMULAS.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        f.subdomain.toLowerCase().includes(q) ||
+        DOMAIN_MAP[f.domainId].name.toLowerCase().includes(q)
+    );
+  }, [pickerQuery]);
+
+  return (
+    <div className="relative flex h-full w-full flex-col md:flex-row bg-[#ECECEB]">
+      {/* Left Monochrome Problem & Verification Sidebar */}
+      <aside className="z-20 w-full md:w-[390px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex flex-col max-h-[45vh] md:max-h-full">
+        <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
+          <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
+            <ArrowLeft className="size-4" />
+            <span>Wróć na mapę</span>
+          </Button>
+          <span className="font-semibold text-[14px]">Stół modelowania</span>
+        </div>
+
+        <ScrollArea className="flex-1 p-4">
+          <div className="space-y-4 text-[14px]">
+            <div>
+              <div className="font-semibold text-[#111111]">
+                {problem.title}
+              </div>
+              <p className="mt-1.5 text-[#111111]/85 leading-relaxed">
+                {problem.statement}
+              </p>
+            </div>
+
+            {problem.givenValues.length > 0 && (
+              <div className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3 space-y-1.5">
+                <div className="font-semibold text-[#111111]">Dane z treści:</div>
+                {problem.givenValues.map((gv, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2">
+                    <span className="text-[#666664]">
+                      <Latex math={gv.symbol} /> · {gv.label}
+                    </span>
+                    <span className="font-semibold">
+                      {gv.value} {gv.unit}
+                    </span>
+                  </div>
+                ))}
+                <div className="border-t border-[#DCDCD9] pt-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[#666664]">
+                    Szukane: <Latex math={problem.targetVariable.symbol} />
+                  </span>
+                  <span className="font-semibold">
+                    [{problem.targetVariable.unit}]
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Hints & Canonical loader */}
+            <div className="flex flex-wrap gap-2">
+              {problem.hints.length > 0 && hintsShown < problem.hints.length && (
+                <Button
+                  variant="outline"
+                  onClick={() => setHintsShown((c) => c + 1)}
+                  className="gap-1.5"
+                >
+                  <Lightbulb className="size-4" />
+                  <span>Wskazówka ({hintsShown}/{problem.hints.length})</span>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={handleLoadCanonical}
+                className="gap-1.5"
+              >
+                <Sparkles className="size-4" />
+                <span>Wczytaj wzory kanoniczne</span>
+              </Button>
+            </div>
+
+            {hintsShown > 0 && (
+              <div className="space-y-2 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3">
+                {problem.hints.slice(0, hintsShown).map((hint, idx) => (
+                  <p key={idx} className="text-[#111111]">
+                    {idx + 1}. {hint}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {/* Final answer check */}
+            <div className="rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">Twój wynik końcowy</span>
+                <span className="text-[#666664]">
+                  {problem.targetVariable.unit}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-[#F4F4F2] px-3 py-2 flex items-center justify-between">
+                <span className="text-[#666664]">Z wybranej karty (flaga):</span>
+                <span className="font-semibold">
+                  {finalNodeOutput !== null
+                    ? `${formatPhysicsNumber(finalNodeOutput)} ${problem.targetVariable.unit}`
+                    : "nie wybrano"}
+                </span>
+              </div>
+
+              <Input
+                type="number"
+                step="any"
+                placeholder={`Lub wpisz ręcznie (${problem.targetVariable.unit})`}
+                value={manualAnswer}
+                onChange={(e) => setManualAnswer(e.target.value)}
+              />
+
+              <Button
+                onClick={handleSubmit}
+                disabled={submitting}
+                className="w-full gap-1.5"
+              >
+                <Send className="size-4" />
+                <span>
+                  {submitting ? "Sprawdzanie modelu..." : "Sprawdź model i wynik"}
+                </span>
+              </Button>
+
+              {errorMsg && (
+                <div className="rounded-lg border border-[#DCDCD9] bg-[#F4F4F2] p-2.5 text-[#111111]">
+                  {errorMsg}
+                </div>
+              )}
+
+              {evaluation && (
+                <div className="rounded-xl border border-[#111111] bg-[#F6F6F5] p-3 space-y-2">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle2 className="size-4 shrink-0" />
+                    <span>
+                      {evaluation.isCorrect
+                        ? "Model i wynik poprawne"
+                        : `Rozbieżność (${evaluation.relativeErrorPct ?? "?"}%)`}
+                    </span>
+                  </div>
+                  <p className="text-[#111111]">{evaluation.feedback}</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowSolution((s) => !s)}
+                    className="underline text-[#111111] cursor-pointer"
+                  >
+                    {showSolution
+                      ? "Ukryj pełne rozwiązanie"
+                      : "Pokaż pełne rozwiązanie i wartość oczekiwaną"}
+                  </button>
+                  {showSolution && (
+                    <div className="border-t border-[#DCDCD9] pt-2 space-y-1">
+                      <div className="font-semibold">
+                        Oczekiwany wynik: {evaluation.expectedAnswer}{" "}
+                        {problem.targetVariable.unit}
+                      </div>
+                      <p className="text-[#666664]">{problem.solutionSummary}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </ScrollArea>
+      </aside>
+
+      {/* Right Interactive Modeling Canvas */}
+      <div className="relative flex-1 h-full">
+        <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs text-[14px]">
+            <span>
+              Karty na stole: <span className="font-semibold">{instances.length}</span>
+            </span>
+            <span className="text-[#DCDCD9]">|</span>
+            <span>
+              Połączenia: <span className="font-semibold">{links.length}</span>
+            </span>
+          </div>
+
+          <Button
+            onClick={() => setPickerOpen(true)}
+            className="pointer-events-auto gap-1.5 shadow-sm"
+          >
+            <Plus className="size-4" />
+            <span>Dodaj wzór na stół</span>
+          </Button>
+        </div>
+
+        <ReactFlow
+          nodes={flowNodes}
+          edges={flowEdges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={handleNodesChange}
+          onConnect={handleConnect}
+          fitView
+          fitViewOptions={{ padding: 0.25 }}
+          minZoom={0.35}
+          maxZoom={1.6}
+        >
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={24}
+            size={1.6}
+            color="#C9C9C6"
+          />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+
+      {/* Add Formula Modal */}
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Dodaj wzór na stół modelowania</DialogTitle>
+          </DialogHeader>
+          <Input
+            placeholder="Szukaj po nazwie wzoru lub dziale..."
+            value={pickerQuery}
+            onChange={(e) => setPickerQuery(e.target.value)}
+            autoFocus
+          />
+          <ScrollArea className="h-[340px] pr-2">
+            <div className="space-y-2">
+              {filteredPickerFormulas.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleAddFormula(f.id)}
+                  className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] hover:bg-[#F4F4F2] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{f.name}</div>
+                    <div className="text-[#666664]">
+                      {DOMAIN_MAP[f.domainId].name}
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <Latex math={f.forms[f.defaultTarget].latex} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

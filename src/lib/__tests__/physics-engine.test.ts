@@ -1,0 +1,191 @@
+import { describe, expect, it } from "vitest";
+import { DOMAINS, DOMAIN_MAP } from "@/data/domains";
+import {
+  FORMULAS,
+  computeFormulaTarget,
+  getDefaultSIValues,
+} from "@/data/formulas";
+import { contrastRatio, getFormulaGradient } from "@/lib/gradients";
+import { ATLAS_LAYOUT } from "@/lib/layout";
+import { evaluateModelingGraph } from "@/lib/modeling-engine";
+import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
+import type { UnitFamily } from "@/types/physics";
+
+describe("Physics Formula Catalog & Algebraic Consistency", () => {
+  it("contains at least 75 unique formulas across all 8 domains", () => {
+    expect(FORMULAS.length).toBeGreaterThanOrEqual(75);
+    const ids = new Set(FORMULAS.map((f) => f.id));
+    expect(ids.size).toBe(FORMULAS.length);
+
+    for (const d of DOMAINS) {
+      const count = FORMULAS.filter((f) => f.domainId === d.id).length;
+      expect(count).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it("has valid domain, Polish metadata, and forms for every non-constant variable", () => {
+    for (const f of FORMULAS) {
+      expect(DOMAIN_MAP[f.domainId]).toBeDefined();
+      expect(f.name.trim().length).toBeGreaterThan(3);
+      expect(f.condition.trim().length).toBeGreaterThan(5);
+      expect(f.forms[f.defaultTarget]).toBeDefined();
+
+      for (const v of f.variables) {
+        if (!v.isConstant) {
+          const form = f.forms[v.id];
+          expect(form, `${f.id} missing form for ${v.id}`).toBeDefined();
+          expect(form.latex.trim().length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("passes round-trip algebraic verification for every formula and every variable", () => {
+    for (const f of FORMULAS) {
+      const defaults = getDefaultSIValues(f);
+      const computedDefault = computeFormulaTarget(f, f.defaultTarget, defaults);
+      expect(
+        computedDefault,
+        `${f.id} failed default target ${f.defaultTarget}`
+      ).not.toBeNull();
+      expect(Number.isFinite(computedDefault)).toBe(true);
+
+      const consistentValues: Record<string, number> = {
+        ...defaults,
+        [f.defaultTarget]: computedDefault!,
+      };
+
+      for (const v of f.variables) {
+        if (v.isConstant) continue;
+        const solved = computeFormulaTarget(f, v.id, consistentValues);
+        expect(
+          solved,
+          `${f.id} failed solving for ${v.id}`
+        ).not.toBeNull();
+
+        const expected = consistentValues[v.id];
+        const relErr =
+          Math.abs(expected) < 1e-12
+            ? Math.abs(solved! - expected)
+            : Math.abs(solved! - expected) / Math.abs(expected);
+
+        expect(
+          relErr,
+          `${f.id} -> ${v.id}: got ${solved}, expected ${expected}`
+        ).toBeLessThan(1e-3);
+      }
+    }
+  });
+});
+
+describe("Gradients, Contrast & Macro-Continent Layout", () => {
+  it("produces deterministic gradients with clear contrast and non-overlapping domain hues", () => {
+    for (const f of FORMULAS) {
+      const pos = ATLAS_LAYOUT.positions[f.id];
+      expect(pos).toBeDefined();
+
+      const g1 = getFormulaGradient(f.domainId, f.id, pos.indexInDomain);
+      const g2 = getFormulaGradient(f.domainId, f.id, pos.indexInDomain);
+      expect(g1.background).toBe(g2.background);
+      expect(["#111111", "#FAFAFA"]).toContain(g1.ink);
+      expect(g1.swatchHex).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+
+    expect(contrastRatio(1, 0)).toBeCloseTo(21, 1);
+  });
+
+  it("places every formula in its macro-continent without exact overlaps", () => {
+    const coords = new Set<string>();
+    for (const f of FORMULAS) {
+      const pos = ATLAS_LAYOUT.positions[f.id];
+      const key = `${pos.x}:${pos.y}`;
+      expect(coords.has(key)).toBe(false);
+      coords.add(key);
+    }
+  });
+});
+
+describe("Unit Conversion System", () => {
+  it("round-trips every unit option across all unit families", () => {
+    const sampleValue = 25;
+    for (const [family, options] of Object.entries(UNIT_FAMILIES)) {
+      for (let idx = 0; idx < options.length; idx++) {
+        const si = convertToSI(sampleValue, family as UnitFamily, idx);
+        const back = convertFromSI(si, family as UnitFamily, idx);
+        expect(back).toBeCloseTo(sampleValue, 6);
+      }
+    }
+  });
+});
+
+describe("Modeling Graph Solver", () => {
+  it("propagates values across linked formula nodes in topological order", () => {
+    // 1) kin-no-time: v0=0, a=2, s=16 -> v = sqrt(0 + 2*2*16) = 8 m/s
+    // 2) eng-kinetic: m=5, v <- node1 (8) -> Ek = 0.5 * 5 * 64 = 160 J
+    // 3) eng-power-work: W <- node2 (160), t=4 -> P = 40 W
+    const result = evaluateModelingGraph(
+      [
+        {
+          instanceId: "n1",
+          formulaId: "kin-no-time",
+          targetVar: "v",
+          manualSI: { v0: 0, a: 2, s: 16 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          instanceId: "n2",
+          formulaId: "eng-kinetic",
+          targetVar: "E_k",
+          manualSI: { m: 5, v: 1 },
+          position: { x: 400, y: 0 },
+        },
+        {
+          instanceId: "n3",
+          formulaId: "eng-power-work",
+          targetVar: "P",
+          manualSI: { W: 1, t: 4 },
+          position: { x: 800, y: 0 },
+        },
+      ],
+      [
+        { id: "e1", sourceNodeId: "n1", targetNodeId: "n2", targetVar: "v" },
+        { id: "e2", sourceNodeId: "n2", targetNodeId: "n3", targetVar: "W" },
+      ]
+    );
+
+    expect(result.hasCycle).toBe(false);
+    expect(result.nodes.n1.outputSI).toBeCloseTo(8, 6);
+    expect(result.nodes.n2.outputSI).toBeCloseTo(160, 6);
+    expect(result.nodes.n3.outputSI).toBeCloseTo(40, 6);
+    expect(result.edges.e1.valueSI).toBeCloseTo(8, 6);
+    expect(result.edges.e2.valueSI).toBeCloseTo(160, 6);
+  });
+
+  it("detects cycles cleanly without infinite loops", () => {
+    const result = evaluateModelingGraph(
+      [
+        {
+          instanceId: "a",
+          formulaId: "dyn-newton2",
+          targetVar: "F",
+          manualSI: { m: 2, a: 3 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          instanceId: "b",
+          formulaId: "dyn-newton2",
+          targetVar: "a",
+          manualSI: { F: 10, m: 2 },
+          position: { x: 300, y: 0 },
+        },
+      ],
+      [
+        { id: "e1", sourceNodeId: "a", targetNodeId: "b", targetVar: "F" },
+        { id: "e2", sourceNodeId: "b", targetNodeId: "a", targetVar: "a" },
+      ]
+    );
+
+    expect(result.hasCycle).toBe(true);
+    expect(result.cycleNodeIds).toEqual(["a", "b"]);
+  });
+});

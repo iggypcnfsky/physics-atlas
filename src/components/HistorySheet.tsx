@@ -1,0 +1,218 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { DOMAIN_MAP } from "@/data/domains";
+import type { LocalHistoryEntry } from "@/lib/storage";
+import type { DomainId, GeneratedProblem } from "@/types/physics";
+
+interface HistorySheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  localEntries: LocalHistoryEntry[];
+  onOpenProblem: (problem: GeneratedProblem) => void;
+}
+
+interface RemoteHistoryResponse {
+  source: "postgres" | "local";
+  problems: GeneratedProblem[];
+  domainStats: Record<string, { total: number; passed: number }>;
+}
+
+export function HistorySheet({
+  open,
+  onOpenChange,
+  localEntries,
+  onOpenProblem,
+}: HistorySheetProps) {
+  const [remote, setRemote] = useState<RemoteHistoryResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchHistory = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/history");
+      if (res.ok) {
+        const data = (await res.json()) as RemoteHistoryResponse;
+        setRemote(data);
+      }
+    } catch {
+      // Fall back to local entries seamlessly
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    fetch("/api/history")
+      .then((res) => (res.ok ? (res.json() as Promise<RemoteHistoryResponse>) : null))
+      .then((data) => {
+        if (active && data) setRemote(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const mergedProblems = (() => {
+    const map = new Map<string, GeneratedProblem>();
+    for (const p of remote?.problems ?? []) {
+      map.set(p.id, p);
+    }
+    for (const entry of localEntries) {
+      if (!map.has(entry.problem.id)) {
+        map.set(entry.problem.id, entry.problem);
+      }
+    }
+    return Array.from(map.values());
+  })();
+
+  const localStats = (() => {
+    const stats: Record<string, { total: number; passed: number }> = {
+      ...(remote?.domainStats ?? {}),
+    };
+    if (!remote || remote.source === "local") {
+      for (const entry of localEntries) {
+        for (const d of entry.problem.domainIds) {
+          if (!stats[d]) stats[d] = { total: 0, passed: 0 };
+          if (entry.stage1 || entry.stage2) {
+            stats[d].total += 1;
+            if (
+              entry.stage2?.isCorrect ||
+              (entry.stage1?.score ?? 0) >= 80
+            ) {
+              stats[d].passed += 1;
+            }
+          }
+        }
+      }
+    }
+    return stats;
+  })();
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:max-w-md p-0">
+        <SheetHeader className="border-b border-[#DCDCD9] px-5 py-4">
+          <div className="flex items-center justify-between pr-8">
+            <SheetTitle>Historia zadań i postępy</SheetTitle>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={fetchHistory}
+              disabled={loading}
+              title="Odśwież"
+            >
+              <RefreshCw
+                className={`size-4 ${loading ? "animate-spin" : ""}`}
+              />
+            </Button>
+          </div>
+          <SheetDescription>
+            Źródło:{" "}
+            {remote?.source === "postgres"
+              ? "Postgres na Railway + pamięć lokalna"
+              : "pamięć lokalna przeglądarki"}
+          </SheetDescription>
+        </SheetHeader>
+
+        <ScrollArea className="flex-1 p-5">
+          <div className="space-y-6 text-[14px]">
+            {/* Per-domain stats */}
+            <div className="space-y-2">
+              <div className="font-semibold">Skuteczność według działów</div>
+              {Object.keys(localStats).length === 0 ? (
+                <div className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3 text-[#666664]">
+                  Rozwiąż pierwsze zadanie w trybie gry, aby zobaczyć statystyki.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {Object.entries(localStats).map(([domainId, st]) => {
+                    const dom = DOMAIN_MAP[domainId as DomainId];
+                    const pct =
+                      st.total > 0
+                        ? Math.round((st.passed / st.total) * 100)
+                        : 0;
+                    return (
+                      <div
+                        key={domainId}
+                        className="flex items-center justify-between rounded-lg border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-2"
+                      >
+                        <span>{dom?.name ?? domainId}</span>
+                        <span className="font-semibold">
+                          {st.passed}/{st.total} ({pct}%)
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Recent problems */}
+            <div className="space-y-2">
+              <div className="font-semibold">
+                Ostatnie zadania ({mergedProblems.length})
+              </div>
+              {mergedProblems.length === 0 ? (
+                <div className="rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] p-3 text-[#666664]">
+                  Brak zapisanych zadań. Zaznacz wzory lub uruchom tryb gry.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {mergedProblems.map((prob) => {
+                    const localMatch = localEntries.find(
+                      (e) => e.problem.id === prob.id
+                    );
+                    return (
+                      <button
+                        key={prob.id}
+                        type="button"
+                        onClick={() => {
+                          onOpenProblem(prob);
+                          onOpenChange(false);
+                        }}
+                        className="w-full text-left rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] hover:bg-[#F4F4F2] p-3 space-y-1.5 cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold truncate">
+                            {prob.title}
+                          </span>
+                          <span className="text-[#666664] shrink-0">
+                            {prob.difficulty}
+                          </span>
+                        </div>
+                        <p className="text-[#666664] line-clamp-2">
+                          {prob.statement}
+                        </p>
+                        {localMatch?.stage2 && (
+                          <div className="font-semibold">
+                            {localMatch.stage2.isCorrect
+                              ? "Rozwiązane poprawnie"
+                              : `Błąd ${localMatch.stage2.relativeErrorPct ?? "?"}%`}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+  );
+}

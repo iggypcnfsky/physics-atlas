@@ -1,0 +1,74 @@
+import type { GeneratedProblem, Stage1Evaluation, Stage2Evaluation } from "@/types/physics";
+
+const SETTINGS_KEY = "physics_atlas_settings_v1";
+const HISTORY_KEY = "physics_atlas_history_v1";
+
+export interface LocalSettings {
+  openRouterKey: string;
+  model: string;
+}
+
+export interface LocalHistoryEntry {
+  problem: GeneratedProblem;
+  stage1?: Stage1Evaluation;
+  stage2?: Stage2Evaluation;
+  updatedAt: string;
+}
+
+export function loadLocalSettings(): LocalSettings {
+  if (typeof window === "undefined") {
+    return { openRouterKey: "", model: "google/gemini-2.5-flash" };
+  }
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { openRouterKey: "", model: "google/gemini-2.5-flash" };
+    const parsed = JSON.parse(raw) as Partial<LocalSettings>;
+    return {
+      openRouterKey: parsed.openRouterKey ?? "",
+      model: parsed.model || "google/gemini-2.5-flash",
+    };
+  } catch {
+    return { openRouterKey: "", model: "google/gemini-2.5-flash" };
+  }
+}
+
+export function saveLocalSettings(settings: LocalSettings): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+export function loadLocalHistory(): LocalHistoryEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as LocalHistoryEntry[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function upsertLocalHistory(entry: LocalHistoryEntry): LocalHistoryEntry[] {
+  const existing = loadLocalHistory();
+  const idx = existing.findIndex((e) => e.problem.id === entry.problem.id);
+  let next: LocalHistoryEntry[];
+  if (idx >= 0) {
+    next = existing.map((e, i) =>
+      i === idx
+        ? {
+            ...e,
+            ...entry,
+            stage1: entry.stage1 ?? e.stage1,
+            stage2: entry.stage2 ?? e.stage2,
+          }
+        : e
+    );
+  } else {
+    next = [entry, ...existing].slice(0, 30);
+  }
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  }
+  return next;
+}

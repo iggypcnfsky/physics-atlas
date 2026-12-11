@@ -1,26 +1,146 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "katex/dist/katex.min.css";
+@import "@xyflow/react/dist/style.css";
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-serif), Georgia, serif;
+  --font-serif: var(--font-geist-serif), Georgia, serif;
+  --font-mono: var(--font-geist-serif), Georgia, serif;
+  --font-heading: var(--font-geist-serif), Georgia, serif;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --background: #ececeb;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #111111;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f2f0;
+  --secondary-foreground: #111111;
+  --muted: #f4f4f2;
+  --muted-foreground: #666664;
+  --accent: #ededeb;
+  --accent-foreground: #111111;
+  --destructive: #2a2a29;
+  --border: #dcdcd9;
+  --input: #d2d2ce;
+  --ring: #777774;
+  --radius: 12px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body {
+    font-family: var(--font-geist-serif), Georgia, serif;
+    font-size: 14px;
+    line-height: 1.45;
+    font-weight: 400;
+    background-color: #ececeb;
+    color: #111111;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Formula typography: 2.25x-2.5x larger than 14px UI chrome, inheriting contrast ink */
+.formula-display {
+  font-size: 32px;
+  line-height: 1.25;
+  color: inherit;
+}
+
+.formula-display .katex-display {
+  margin: 0;
+}
+
+.formula-display .katex {
+  color: inherit;
+  font-size: 1em;
+}
+
+.formula-inline .katex {
+  color: inherit;
+  font-size: 1em;
+}
+
+/* Monochrome React Flow chrome */
+.react-flow__controls {
+  box-shadow: 0 1px 4px rgba(17, 17, 17, 0.08);
+  border: 1px solid #dcdcd9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.react-flow__controls-button {
+  background: #ffffff;
+  color: #111111;
+  border-bottom: 1px solid #ececeb;
+}
+
+.react-flow__controls-button:hover {
+  background: #f4f4f2;
+}
+
+.react-flow__minimap {
+  border: 1px solid #dcdcd9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f8f8f7;
+  box-shadow: 0 1px 4px rgba(17, 17, 17, 0.08);
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+/* Custom subtle range slider styling */
+input[type="range"].atlas-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].atlas-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: currentColor;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
 }
