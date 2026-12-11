@@ -82,12 +82,24 @@ export type OpenRouterChatMessage = {
   content: string;
 };
 
-async function postOpenRouterJson<T>(options: {
+async function fetchOpenRouterCompletion(options: {
   apiKey: string;
   model: string;
   messages: OpenRouterChatMessage[];
   temperature?: number;
-}): Promise<T> {
+  stream: boolean;
+  signal?: AbortSignal;
+}): Promise<Response> {
+  const payload: Record<string, unknown> = {
+    model: options.model,
+    temperature: options.temperature ?? 0.4,
+    messages: options.messages,
+    stream: options.stream,
+  };
+  if (!options.stream) {
+    payload.response_format = { type: "json_object" };
+  }
+
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -96,12 +108,8 @@ async function postOpenRouterJson<T>(options: {
       "HTTP-Referer": "https://physics-atlas.up.railway.app",
       "X-Title": "Atlas Fizyki",
     },
-    body: JSON.stringify({
-      model: options.model,
-      temperature: options.temperature ?? 0.4,
-      response_format: { type: "json_object" },
-      messages: options.messages,
-    }),
+    body: JSON.stringify(payload),
+    signal: options.signal,
   });
 
   if (!res.ok) {
@@ -120,6 +128,20 @@ async function postOpenRouterJson<T>(options: {
     );
   }
 
+  return res;
+}
+
+async function postOpenRouterJson<T>(options: {
+  apiKey: string;
+  model: string;
+  messages: OpenRouterChatMessage[];
+  temperature?: number;
+}): Promise<T> {
+  const res = await fetchOpenRouterCompletion({
+    ...options,
+    stream: false,
+  });
+
   const data = (await res.json()) as {
     choices?: { message?: { content?: string } }[];
   };
@@ -129,6 +151,31 @@ async function postOpenRouterJson<T>(options: {
   }
 
   return extractJsonObject<T>(content);
+}
+
+export async function openOpenRouterChatStream(options: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  temperature?: number;
+  signal?: AbortSignal;
+}): Promise<Response> {
+  const res = await fetchOpenRouterCompletion({
+    apiKey: options.apiKey,
+    model: options.model,
+    temperature: options.temperature,
+    stream: true,
+    signal: options.signal,
+    messages: [
+      { role: "system", content: options.systemPrompt },
+      ...options.messages,
+    ],
+  });
+  if (!res.body) {
+    throw new Error("Strumień odpowiedzi OpenRouter jest pusty.");
+  }
+  return res;
 }
 
 export async function callOpenRouterJson<T>(options: {

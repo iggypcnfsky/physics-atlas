@@ -394,27 +394,42 @@ function AtlasWorkspace() {
     [getNode, setCenter, fitView]
   );
 
-  const handleOpenChatProblemInGame = useCallback((prob: GeneratedProblem) => {
-    setActiveProblem(prob);
-    setStage1Eval(null);
-    setHintsShown(0);
-    setSelectedIds([]);
-    setFocusedId(null);
-    setAiHighlightedIds([]);
-    setModelingStartEmpty(true);
-    setModelingAutoSolve(false);
-    setHistoryEntries(
-      upsertLocalHistory({
-        problem: prob,
-        updatedAt: new Date().toISOString(),
-      })
-    );
-    setScreen("modeling");
-  }, []);
+  const handleOpenChatProblemInGame = useCallback(
+    (prob: GeneratedProblem, startEmpty = true) => {
+      setActiveProblem(prob);
+      setStage1Eval(null);
+      setHintsShown(0);
+      setSelectedIds([]);
+      setFocusedId(null);
+      setAiHighlightedIds([]);
+      setModelingStartEmpty(startEmpty);
+      setModelingAutoSolve(false);
+      setHistoryEntries(
+        upsertLocalHistory({
+          problem: prob,
+          updatedAt: new Date().toISOString(),
+        })
+      );
+      setScreen("modeling");
+    },
+    []
+  );
+
+  const handleSelectFormulasFromChat = useCallback(
+    (formulaIds: string[]) => {
+      const valid = Array.from(
+        new Set(formulaIds.filter((id) => Boolean(FORMULA_MAP[id])))
+      );
+      if (valid.length === 0) return;
+      setSelectedIds(valid);
+      handleAiCanvasFocus(valid, "formulas");
+    },
+    [handleAiCanvasFocus]
+  );
 
   const handleGenerateProblem = async (
     mode: "forward" | "reverse" | "random",
-    options?: { overrideFormulaIds?: string[] }
+    options?: { overrideFormulaIds?: string[]; forceStartEmpty?: boolean }
   ) => {
     setErrorToast(null);
     setGeneratingMode(mode);
@@ -443,7 +458,8 @@ function AtlasWorkspace() {
           mode: mode === "reverse" ? "reverse" : "forward",
           selectedFormulaIds: formulaIds,
           difficulty: "inżynierski",
-          blindSelection: mode === "random",
+          blindSelection:
+            mode === "random" || Boolean(options?.forceStartEmpty),
         }),
       });
 
@@ -472,8 +488,7 @@ function AtlasWorkspace() {
         setModelingAutoSolve(false);
         setScreen("modeling");
       } else if (mode === "forward") {
-        // In Forward mode, user already chose formulas; take them straight to Modeling Lab
-        setModelingStartEmpty(false);
+        setModelingStartEmpty(Boolean(options?.forceStartEmpty));
         setModelingAutoSolve(false);
         setScreen("modeling");
       } else {
@@ -490,9 +505,24 @@ function AtlasWorkspace() {
       if (message.includes("Brak klucza OpenRouter")) {
         setSettingsOpen(true);
       }
+      if (options?.forceStartEmpty !== undefined) {
+        throw new Error(message);
+      }
     } finally {
       setGeneratingMode(null);
     }
+  };
+
+  const handleGenerateGameFromChat = async (
+    formulaIds: string[],
+    blindSelection = true
+  ) => {
+    const valid = formulaIds.filter((id) => Boolean(FORMULA_MAP[id]));
+    const targetIds = valid.length > 0 ? valid : pickRandomFormulaSet();
+    await handleGenerateProblem("forward", {
+      overrideFormulaIds: targetIds,
+      forceStartEmpty: blindSelection ?? true,
+    });
   };
 
   const handleEvaluateStage1 = async () => {
@@ -1193,6 +1223,8 @@ function AtlasWorkspace() {
         focusedFormulaId={focusedId}
         onFocusCanvas={handleAiCanvasFocus}
         onOpenGameProblem={handleOpenChatProblemInGame}
+        onGenerateGameFromFormulas={handleGenerateGameFromChat}
+        onSelectFormulasOnCanvas={handleSelectFormulasFromChat}
         onRequireSettings={() => setSettingsOpen(true)}
       />
 

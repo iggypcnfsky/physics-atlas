@@ -13,7 +13,13 @@ import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import { selectClosestHandles } from "@/lib/edge-routing";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
+import { createSentinelSplitter } from "@/lib/chat-stream";
 import {
+  parseInlineMarkdownMath,
+  parseMarkdownBlocks,
+} from "@/lib/markdown-math";
+import {
+  sanitizeAtlasChatActions,
   sanitizeAtlasChatResponse,
   sanitizeGeneratedProblem,
 } from "@/lib/problem-sanitizer";
@@ -846,5 +852,118 @@ describe("AI Chat & Problem Sanitizer", () => {
     );
     expect(seeded.highlightFormulaIds).toEqual(["kin-accel-vel", "eng-kinetic"]);
     expect(seeded.zoomTo).toBe("formulas");
+  });
+
+  it("splits streamed SSE chunks around <<<ATLAS_ACTIONS>>> across 1-char boundaries without breaking physics inequalities", () => {
+    const sample =
+      "Dla $v \\ll c$ oraz $x < 5$ otrzymujemy wynik.\n<<<ATLAS_ACTIONS>>>\n{\"zoomTo\":\"formulas\"}\n<<<END_ATLAS_ACTIONS>>>";
+    const splitter = createSentinelSplitter();
+    let visible = "";
+    let sawActions = false;
+
+    for (const ch of sample) {
+      const res = splitter.push(ch);
+      visible += res.visible;
+      if (res.enteredActions) sawActions = true;
+    }
+    const tail = splitter.flush();
+    visible += tail.visible;
+
+    expect(sawActions).toBe(true);
+    expect(visible).toBe("Dla $v \\ll c$ oraz $x < 5$ otrzymujemy wynik.\n");
+    expect(visible).not.toContain("<<<");
+    expect(tail.actionsRaw).toBe('{"zoomTo":"formulas"}');
+  });
+
+  it("parses Markdown blocks and inline LaTeX safely while preserving math underscores", () => {
+    const md = `### Analiza ruchu
+
+1. Pierwsze równanie to **prędkość końcowa** $v_0 = a_1 * t_1$.
+2. Energia kinetyczna wyraża się wzorem:
+
+$$
+E_k = \\frac{1}{2} m v^2
+$$
+
+- Użyj \`SI\` dla wszystkich wielkości
+> Pamiętaj o sprawdzeniu jednostek *przed* podstawieniem.`;
+
+    const blocks = parseMarkdownBlocks(md);
+    expect(blocks.map((b) => b.type)).toEqual([
+      "heading",
+      "ol",
+      "math",
+      "ul",
+      "blockquote",
+    ]);
+    expect(blocks[1]).toMatchObject({ type: "ol", start: 1 });
+    if (blocks[1].type === "ol") {
+      expect(blocks[1].items).toHaveLength(2);
+    }
+
+    const tokens = parseInlineMarkdownMath(
+      "**Prędkość** $v_0 = a_1 * t_1$ w układzie `SI` jest *kluczowa*."
+    );
+    expect(tokens).toEqual([
+      { type: "bold", value: "Prędkość" },
+      { type: "text", value: " " },
+      { type: "math", value: "v_0 = a_1 * t_1" },
+      { type: "text", value: " w układzie " },
+      { type: "code", value: "SI" },
+      { type: "text", value: " jest " },
+      { type: "italic", value: "kluczowa" },
+      { type: "text", value: "." },
+    ]);
+  });
+
+  it("sanitizes all custom AI action button variants and prepends open_game for gameProblem", () => {
+    const result = sanitizeAtlasChatActions(
+      {
+        highlightFormulaIds: ["kin-accel-vel", "eng-kinetic", "fake-id"],
+        focusDomainId: "fluids",
+        gameProblem: {
+          title: "Zadanie własne",
+          statement: "Ciało o masie 2 kg przyspiesza z a = 3 m/s² przez 4 s.",
+          expectedAnswer: 144,
+          canonicalFormulaIds: ["kin-accel-vel", "eng-kinetic"],
+        },
+        actions: [
+          {
+            type: "generate_game",
+            label: "Zrób zadanie w stole modelowym",
+            formulaIds: ["kin-accel-vel", "bad-formula"],
+            blindSelection: true,
+          },
+          {
+            type: "focus_formulas",
+            label: "Przybliż wzory",
+            formulaIds: ["eng-kinetic"],
+          },
+          {
+            type: "focus_domain",
+            label: "Pokaż płyny",
+            domainId: "fluids",
+          },
+          {
+            type: "select_formulas",
+            label: "Zaznacz do generatora",
+            formulaIds: ["kin-accel-vel", "eng-kinetic"],
+          },
+        ],
+      },
+      "deepseek/deepseek-v4.1-flash-1017"
+    );
+
+    expect(result.highlightFormulaIds).toEqual(["kin-accel-vel", "eng-kinetic"]);
+    expect(result.actions).toHaveLength(4);
+    expect(result.actions[0].type).toBe("open_game");
+    expect(result.actions[1]).toEqual({
+      type: "generate_game",
+      label: "Zrób zadanie w stole modelowym",
+      formulaIds: ["kin-accel-vel"],
+      blindSelection: true,
+    });
+    expect(result.actions[2].type).toBe("focus_formulas");
+    expect(result.actions[3].type).toBe("focus_domain");
   });
 });
