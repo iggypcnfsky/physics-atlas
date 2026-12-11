@@ -67,7 +67,7 @@ export function SettingsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 text-[14px]">
+        <div className="space-y-4 text-[16px]">
           <div className="rounded-xl border border-[#DCDCD9] bg-[#F6F6F5] p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[#666664]">
@@ -112,7 +112,7 @@ export function SettingsDialog({
                     type="button"
                     onClick={() => setModelInput(m.id)}
                     className={[
-                      "rounded-lg border px-2.5 py-1 text-[14px] cursor-pointer transition-colors",
+                      "rounded-lg border px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
                       active
                         ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
                         : "border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] hover:bg-[#F4F4F2]",

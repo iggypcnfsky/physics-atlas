@@ -445,7 +445,7 @@ function AtlasWorkspace() {
       {/* Top Monochrome Editorial Bar */}
       <header className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs">
-          <span className="font-semibold text-[14px] px-1">Atlas fizyki</span>
+          <span className="font-semibold text-[16px] px-1">Atlas fizyki</span>
           <span className="text-[#DCDCD9]">|</span>
 
           <Button
@@ -500,7 +500,7 @@ function AtlasWorkspace() {
                   type="button"
                   onClick={() => setDifficulty(lvl)}
                   className={[
-                    "rounded-md px-2.5 py-1 text-[14px] cursor-pointer transition-colors",
+                    "rounded-md px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
                     difficulty === lvl
                       ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
                       : "text-[#666664] hover:text-[#111111]",
@@ -545,7 +545,7 @@ function AtlasWorkspace() {
 
       {/* Error Toast */}
       {errorToast && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-[14px]">
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-[16px]">
           <span>{errorToast}</span>
           <button
             type="button"
@@ -584,7 +584,7 @@ function AtlasWorkspace() {
           </div>
 
           <ScrollArea className="flex-1 p-4">
-            <div className="space-y-3 text-[14px]">
+            <div className="space-y-3 text-[16px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{activeProblem.title}</span>
                 <span className="text-[#666664]">
@@ -633,7 +633,7 @@ function AtlasWorkspace() {
                       key={id}
                       type="button"
                       onClick={() => handleTogglePick(id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1 text-[14px] cursor-pointer hover:bg-[#F4F4F2]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1 text-[16px] cursor-pointer hover:bg-[#F4F4F2]"
                     >
                       <span>{FORMULA_MAP[id]?.name ?? id}</span>
                       <X className="size-3.5 text-[#666664]" />
@@ -712,7 +712,7 @@ function AtlasWorkspace() {
       {/* Forward Mode Bottom Selection Pill (when NOT in reverse game mode) */}
       {!activeProblem && selectedIds.length > 0 && (
         <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#FFFFFF] px-3 py-2 shadow-lg">
-          <span className="px-2 text-[14px]">
+          <span className="px-2 text-[16px]">
             Wybrano: <span className="font-semibold">{selectedIds.length}</span>
           </span>
           <Button
@@ -805,7 +805,7 @@ function AtlasWorkspace() {
             className="w-full max-w-lg rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-4 shadow-xl space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-[14px]">
+              <span className="font-semibold text-[16px]">
                 Wyszukaj wzór lub wielkość fizyczną
               </span>
               <Button

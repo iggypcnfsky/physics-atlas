@@ -113,7 +113,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
     >
       {/* Header chrome */}
       <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
-        <span className="truncate text-[14px] font-semibold">
+        <span className="truncate text-[16px] font-semibold">
           {formula.name}
         </span>
 
@@ -167,7 +167,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
         className="nodrag nopan border-t px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
         style={{ borderColor: gradient.borderColor }}
       >
-        <span className="text-[14px]" style={{ color: gradient.inkMuted }}>
+        <span className="text-[16px]" style={{ color: gradient.inkMuted }}>
           Wyjście:
         </span>
         <div className="flex flex-wrap gap-1">
@@ -192,7 +192,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
                         : "#FAFAFA"
                       : gradient.ink,
                   }}
-                  className="rounded-md px-2 py-0.5 text-[14px] font-semibold cursor-pointer"
+                  className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
                 >
                   <Latex math={v.symbolLatex} />
                 </button>
@@ -222,7 +222,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
             return (
               <div
                 key={v.id}
-                className="relative flex items-center justify-between gap-2 text-[14px]"
+                className="relative flex items-center justify-between gap-2 text-[16px]"
               >
                 {!v.isConstant && (
                   <Handle
@@ -259,7 +259,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
                       onClick={() =>
                         data.onCompleteLinkTo(instance.instanceId, v.id)
                       }
-                      className="inline-flex items-center gap-1 rounded-md bg-[#111111] text-[#FFFFFF] px-2 py-0.5 text-[14px] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md bg-[#111111] text-[#FFFFFF] px-2 py-0.5 text-[16px] cursor-pointer"
                     >
                       <Check className="size-3.5" />
                       <span>Wepnij</span>
@@ -268,7 +268,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
 
                   {wired ? (
                     <div
-                      className="flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[14px]"
+                      className="flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[16px]"
                       style={{ backgroundColor: gradient.surfaceOverlay }}
                     >
                       <span className="font-semibold">
@@ -287,7 +287,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
                     </div>
                   ) : v.isConstant ? (
                     <span
-                      className="rounded-md px-2 py-0.5 text-[14px]"
+                      className="rounded-md px-2 py-0.5 text-[16px]"
                       style={{ backgroundColor: gradient.surfaceOverlay }}
                     >
                       {formatPhysicsNumber(displayVal)} {activeOpt.label}
@@ -317,21 +317,21 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
                           borderColor: gradient.borderColor,
                           color: gradient.ink,
                         }}
-                        className="w-20 rounded-md border px-2 py-0.5 text-right text-[14px] outline-none"
+                        className="w-20 rounded-md border px-2 py-0.5 text-right text-[16px] outline-none"
                       />
                       {options.length > 1 ? (
                         <button
                           type="button"
                           onClick={() => cycleUnit(v.id, options.length)}
                           style={{ backgroundColor: gradient.surfaceOverlay }}
-                          className="rounded-md px-2 py-0.5 text-[14px] font-semibold cursor-pointer"
+                          className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
                           title="Zmień jednostkę"
                         >
                           {activeOpt.label}
                         </button>
                       ) : (
                         <span
-                          className="text-[14px]"
+                          className="text-[16px]"
                           style={{ color: gradient.inkMuted }}
                         >
                           {activeOpt.label}
@@ -353,7 +353,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
           backgroundColor: gradient.surfaceOverlay,
         }}
       >
-        <div className="flex items-center gap-1.5 text-[14px] min-w-0">
+        <div className="flex items-center gap-1.5 text-[16px] min-w-0">
           {evaluated?.error ? (
             <span className="truncate font-semibold">{evaluated.error}</span>
           ) : (
@@ -373,7 +373,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
                     backgroundColor: gradient.ink,
                     color: gradient.isDark ? "#111111" : "#FAFAFA",
                   }}
-                  className="rounded-md px-2 py-0.5 text-[14px] font-semibold cursor-pointer"
+                  className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
                 >
                   {targetActiveUnit.label}
                 </button>
@@ -393,7 +393,7 @@ function ModelingNodeComponent({ data }: NodeProps<ModelingFlowNode>) {
               : gradient.surfaceOverlay,
             color: isLinkingSelf ? "#FFFFFF" : gradient.ink,
           }}
-          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[14px] font-semibold cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[16px] font-semibold cursor-pointer shrink-0"
           title="Połącz ten wynik ze zmienną w innym wzorze"
         >
           <Link2 className="size-3.5" />

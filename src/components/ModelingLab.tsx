@@ -87,7 +87,7 @@ function ModelingEdgeComponent({
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             pointerEvents: "all",
           }}
-          className="nodrag nopan flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1 text-[14px] text-[#111111] shadow-sm"
+          className="nodrag nopan flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1 text-[16px] text-[#111111] shadow-sm"
         >
           <span>{data?.label}</span>
           <button
@@ -507,11 +507,11 @@ export function ModelingLab({
             <ArrowLeft className="size-4" />
             <span>Wróć na mapę</span>
           </Button>
-          <span className="font-semibold text-[14px]">Stół modelowania</span>
+          <span className="font-semibold text-[16px]">Stół modelowania</span>
         </div>
 
         <ScrollArea className="flex-1 p-4">
-          <div className="space-y-4 text-[14px]">
+          <div className="space-y-4 text-[16px]">
             <div>
               <div className="font-semibold text-[#111111]">
                 {problem.title}
@@ -659,7 +659,7 @@ export function ModelingLab({
       {/* Right Interactive Modeling Canvas */}
       <div className="relative flex-1 h-full">
         <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs text-[14px]">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF]/95 px-3 py-1.5 shadow-sm backdrop-blur-xs text-[16px]">
             <span>
               Karty na stole: <span className="font-semibold">{instances.length}</span>
             </span>

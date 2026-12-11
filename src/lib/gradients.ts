@@ -10,10 +10,15 @@ function hashString(input: string): number {
   return h >>> 0;
 }
 
+function seededUnit(seed: number, shift: number): number {
+  const mixed = Math.imul(seed ^ (shift * 2654435761), 1597334677) >>> 0;
+  return (mixed & 0xffff) / 65535;
+}
+
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   const hue = ((h % 360) + 360) % 360;
-  const sat = s / 100;
-  const light = l / 100;
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const light = Math.max(0, Math.min(100, l)) / 100;
   const c = (1 - Math.abs(2 * light - 1)) * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = light - c / 2;
@@ -58,111 +63,180 @@ export function contrastRatio(l1: number, l2: number): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function interpolateHue(start: number, end: number, t: number): number {
-  const diff = end >= start ? end - start : 360 - start + end;
-  return (start + diff * t) % 360;
+interface DomainPalette {
+  warmHue: number;
+  midHue: number;
+  coolHue: number;
+  satBoost: number;
 }
 
 /**
- * Generates deterministic multi-stop domain gradient (mixing light & deep rich variants)
- * and picks black (#111111) or white (#FAFAFA) ink strictly via WCAG contrast.
+ * Curated non-overlapping multi-tone palettes per domain.
+ * Every hue stays strictly inside its domain's unmistakable visual territory
+ * while allowing rich internal warm/cool shifts across 5 mesh points.
+ */
+const DOMAIN_PALETTES: Record<DomainId, DomainPalette> = {
+  kinematics: { warmHue: 18, midHue: 28, coolHue: 38, satBoost: 4 },
+  dynamics: { warmHue: 346, midHue: 357, coolHue: 9, satBoost: 2 },
+  energy: { warmHue: 42, midHue: 50, coolHue: 59, satBoost: 6 },
+  "rigid-body": { warmHue: 118, midHue: 138, coolHue: 158, satBoost: 0 },
+  fluids: { warmHue: 178, midHue: 193, coolHue: 207, satBoost: 4 },
+  thermodynamics: { warmHue: 216, midHue: 229, coolHue: 244, satBoost: 4 },
+  "waves-optics": { warmHue: 262, midHue: 277, coolHue: 294, satBoost: 2 },
+  electromagnetism: { warmHue: 310, midHue: 324, coolHue: 338, satBoost: 4 },
+};
+
+interface StopSpec {
+  h: number;
+  s: number;
+  l: number;
+}
+
+/**
+ * Generates deterministic 5-point custom domain gradients across 5 distinct
+ * visual archetypes (light blooms, nocturnal velvet, editorial dual-pole,
+ * jewel-tone twilight, soft halo watercolor) with guaranteed WCAG contrast.
  */
 export function getFormulaGradient(
   domainId: DomainId,
   formulaId: string,
   indexInDomain: number
 ): GradientStyle {
-  const domain = DOMAIN_MAP[domainId];
+  const palette = DOMAIN_PALETTES[domainId] ?? {
+    warmHue: DOMAIN_MAP[domainId].hueStart,
+    midHue: DOMAIN_MAP[domainId].hueStart + 8,
+    coolHue: DOMAIN_MAP[domainId].hueEnd,
+    satBoost: 0,
+  };
   const seed = hashString(formulaId);
+  const archetype = (indexInDomain + (seed % 3)) % 5;
 
-  // Alternate between luminous light cards and deep saturated cards across the domain
-  // avoiding mid-gray lightness bands (~44-68%) where black & white both lose crispness.
-  const isDark = (indexInDomain + (seed % 2)) % 3 === 0;
+  const r = (idx: number) => seededUnit(seed, idx + 1);
 
-  const t1 = ((seed & 0xff) / 255) * 0.85;
-  const t2 = (((seed >> 8) & 0xff) / 255) * 0.85 + 0.15;
-  const t3 = (((seed >> 16) & 0xff) / 255);
+  const pickHue = (idx: number): number => {
+    const choice = idx % 3;
+    const base =
+      choice === 0
+        ? palette.warmHue
+        : choice === 1
+        ? palette.midHue
+        : palette.coolHue;
+    const jitter = Math.round((r(idx + 10) - 0.5) * 6);
+    return (base + jitter + 360) % 360;
+  };
 
-  const h1 = Math.round(interpolateHue(domain.hueStart, domain.hueEnd, t1));
-  const h2 = Math.round(interpolateHue(domain.hueStart, domain.hueEnd, t2));
-  const h3 = Math.round(
-    (interpolateHue(domain.hueStart, domain.hueEnd, t3) + (isDark ? 10 : -8) + 360) %
-      360
-  );
+  let stops: StopSpec[];
+  let isDarkTheme: boolean;
 
-  const angle = 115 + (seed % 110);
-  const posX1 = 15 + ((seed >> 4) % 70);
-  const posY1 = 15 + ((seed >> 10) % 70);
-  const posX2 = 15 + ((seed >> 14) % 70);
-  const posY2 = 15 + ((seed >> 20) % 70);
-
-  let s1: number, s2: number, s3: number;
-  let l1: number, l2: number, l3: number;
-
-  if (isDark) {
-    s1 = 68 + (seed % 18);
-    s2 = 60 + ((seed >> 5) % 20);
-    s3 = 72 + ((seed >> 9) % 16);
-    l1 = 18 + (seed % 10); // 18-27%
-    l2 = 24 + ((seed >> 6) % 10); // 24-33%
-    l3 = 14 + ((seed >> 12) % 9); // 14-22%
-  } else {
-    s1 = 76 + (seed % 18);
-    s2 = 66 + ((seed >> 5) % 22);
-    s3 = 82 + ((seed >> 9) % 14);
-    l1 = 81 + (seed % 9); // 81-89%
-    l2 = 75 + ((seed >> 6) % 10); // 75-84%
-    l3 = 86 + ((seed >> 12) % 8); // 86-93%
+  switch (archetype) {
+    case 0: {
+      // Airy Multi-Bloom Light: luminous base + 4 vibrant radial color pools
+      isDarkTheme = false;
+      stops = [
+        { h: pickHue(0), s: 76 + palette.satBoost, l: 89 + Math.round(r(1) * 4) },
+        { h: pickHue(1), s: 88 + palette.satBoost, l: 74 + Math.round(r(2) * 8) },
+        { h: pickHue(2), s: 82 + palette.satBoost, l: 80 + Math.round(r(3) * 8) },
+        { h: pickHue(0), s: 90 + palette.satBoost, l: 72 + Math.round(r(4) * 7) },
+        { h: pickHue(2), s: 74 + palette.satBoost, l: 85 + Math.round(r(5) * 6) },
+      ];
+      break;
+    }
+    case 1: {
+      // Deep Nocturnal Mesh: velvety dark base + 4 glowing saturated pools
+      isDarkTheme = true;
+      stops = [
+        { h: pickHue(1), s: 64 + palette.satBoost, l: 13 + Math.round(r(1) * 5) },
+        { h: pickHue(0), s: 82 + palette.satBoost, l: 27 + Math.round(r(2) * 8) },
+        { h: pickHue(2), s: 76 + palette.satBoost, l: 22 + Math.round(r(3) * 7) },
+        { h: pickHue(0), s: 86 + palette.satBoost, l: 31 + Math.round(r(4) * 6) },
+        { h: pickHue(2), s: 70 + palette.satBoost, l: 16 + Math.round(r(5) * 5) },
+      ];
+      break;
+    }
+    case 2: {
+      // Dual-Pole Editorial Split Light: strong warm-to-cool sweep
+      isDarkTheme = false;
+      stops = [
+        { h: palette.warmHue, s: 88 + palette.satBoost, l: 75 + Math.round(r(1) * 7) },
+        { h: palette.midHue, s: 72 + palette.satBoost, l: 86 + Math.round(r(2) * 5) },
+        { h: palette.coolHue, s: 86 + palette.satBoost, l: 76 + Math.round(r(3) * 7) },
+        { h: palette.warmHue, s: 92 + palette.satBoost, l: 79 + Math.round(r(4) * 6) },
+        { h: palette.coolHue, s: 78 + palette.satBoost, l: 88 + Math.round(r(5) * 5) },
+      ];
+      break;
+    }
+    case 3: {
+      // Jewel-Tone Twilight: deep obsidian corners + vivid off-center specular glow
+      isDarkTheme = true;
+      stops = [
+        { h: palette.coolHue, s: 70 + palette.satBoost, l: 11 + Math.round(r(1) * 4) },
+        { h: palette.warmHue, s: 88 + palette.satBoost, l: 34 + Math.round(r(2) * 7) },
+        { h: palette.midHue, s: 78 + palette.satBoost, l: 21 + Math.round(r(3) * 6) },
+        { h: palette.coolHue, s: 82 + palette.satBoost, l: 28 + Math.round(r(4) * 7) },
+        { h: palette.warmHue, s: 68 + palette.satBoost, l: 15 + Math.round(r(5) * 5) },
+      ];
+      break;
+    }
+    default: {
+      // Soft Center Halo Light: calm high-key center ringed by 4 rich perimeter accents
+      isDarkTheme = false;
+      stops = [
+        { h: pickHue(1), s: 62 + palette.satBoost, l: 92 + Math.round(r(1) * 3) },
+        { h: palette.warmHue, s: 88 + palette.satBoost, l: 73 + Math.round(r(2) * 7) },
+        { h: palette.coolHue, s: 86 + palette.satBoost, l: 74 + Math.round(r(3) * 7) },
+        { h: palette.midHue, s: 82 + palette.satBoost, l: 79 + Math.round(r(4) * 6) },
+        { h: palette.warmHue, s: 76 + palette.satBoost, l: 84 + Math.round(r(5) * 6) },
+      ];
+      break;
+    }
   }
 
-  const rgb1 = hslToRgb(h1, s1, l1);
-  const rgb2 = hslToRgb(h2, s2, l2);
-  const rgb3 = hslToRgb(h3, s3, l3);
+  const cssColors = stops.map(
+    (s) => `hsl(${s.h} ${Math.min(96, s.s)}% ${s.l}%)`
+  );
+  const hslaFade = (s: StopSpec, alpha: number) =>
+    `hsla(${s.h}, ${Math.min(96, s.s)}%, ${s.l}%, ${alpha})`;
 
-  const c1 = `hsl(${h1} ${s1}% ${l1}%)`;
-  const c2 = `hsl(${h2} ${s2}% ${l2}%)`;
-  const c3 = `hsl(${h3} ${s3}% ${l3}%)`;
+  // 4 distinct asymmetric radial mesh positions + 4-stop angled base
+  const p = [
+    { x: Math.round(8 + r(20) * 32), y: Math.round(10 + r(21) * 30), sz: Math.round(52 + r(22) * 20) },
+    { x: Math.round(62 + r(23) * 32), y: Math.round(8 + r(24) * 32), sz: Math.round(50 + r(25) * 22) },
+    { x: Math.round(12 + r(26) * 36), y: Math.round(62 + r(27) * 30), sz: Math.round(55 + r(28) * 20) },
+    { x: Math.round(58 + r(29) * 34), y: Math.round(58 + r(30) * 34), sz: Math.round(52 + r(31) * 22) },
+  ];
+  const angle = Math.round(105 + r(32) * 150);
 
   const background = [
-    `radial-gradient(circle at ${posX1}% ${posY1}%, ${c3} 0%, transparent 62%)`,
-    `radial-gradient(circle at ${posX2}% ${posY2}%, ${c2} 0%, transparent 68%)`,
-    `linear-gradient(${angle}deg, ${c1} 0%, ${c2} 52%, ${c3} 100%)`,
+    `radial-gradient(ellipse ${p[0].sz}% ${p[0].sz + 10}% at ${p[0].x}% ${p[0].y}%, ${hslaFade(stops[1], 0.92)} 0%, transparent 66%)`,
+    `radial-gradient(ellipse ${p[1].sz}% ${p[1].sz + 8}% at ${p[1].x}% ${p[1].y}%, ${hslaFade(stops[2], 0.88)} 0%, transparent 68%)`,
+    `radial-gradient(ellipse ${p[2].sz}% ${p[2].sz + 12}% at ${p[2].x}% ${p[2].y}%, ${hslaFade(stops[3], 0.85)} 0%, transparent 70%)`,
+    `radial-gradient(ellipse ${p[3].sz}% ${p[3].sz + 6}% at ${p[3].x}% ${p[3].y}%, ${hslaFade(stops[4], 0.82)} 0%, transparent 68%)`,
+    `linear-gradient(${angle}deg, ${cssColors[0]} 0%, ${cssColors[1]} 34%, ${cssColors[2]} 68%, ${cssColors[4]} 100%)`,
   ].join(", ");
 
-  // Compute worst-case luminance across the three primary gradient stops
-  const lum1 = relativeLuminance(rgb1);
-  const lum2 = relativeLuminance(rgb2);
-  const lum3 = relativeLuminance(rgb3);
-
+  const rgbs = stops.map((s) => hslToRgb(s.h, Math.min(96, s.s), s.l));
+  const lums = rgbs.map(relativeLuminance);
   const darkInkLum = relativeLuminance([17, 17, 17]);
   const lightInkLum = relativeLuminance([250, 250, 250]);
 
-  const minDarkContrast = Math.min(
-    contrastRatio(lum1, darkInkLum),
-    contrastRatio(lum2, darkInkLum),
-    contrastRatio(lum3, darkInkLum)
-  );
-  const minLightContrast = Math.min(
-    contrastRatio(lum1, lightInkLum),
-    contrastRatio(lum2, lightInkLum),
-    contrastRatio(lum3, lightInkLum)
-  );
-
-  const useLightInk = minLightContrast > minDarkContrast;
+  const minDarkContrast = Math.min(...lums.map((l) => contrastRatio(l, darkInkLum)));
+  const minLightContrast = Math.min(...lums.map((l) => contrastRatio(l, lightInkLum)));
+  const useLightInk =
+    minLightContrast > minDarkContrast ? true : isDarkTheme && minLightContrast >= 4.5;
 
   return {
     background,
     ink: useLightInk ? "#FAFAFA" : "#111111",
     inkMuted: useLightInk
-      ? "rgba(250, 250, 250, 0.72)"
-      : "rgba(17, 17, 17, 0.64)",
+      ? "rgba(250, 250, 250, 0.74)"
+      : "rgba(17, 17, 17, 0.66)",
     surfaceOverlay: useLightInk
-      ? "rgba(255, 255, 255, 0.13)"
-      : "rgba(17, 17, 17, 0.07)",
+      ? "rgba(255, 255, 255, 0.14)"
+      : "rgba(17, 17, 17, 0.08)",
     borderColor: useLightInk
-      ? "rgba(255, 255, 255, 0.22)"
-      : "rgba(17, 17, 17, 0.14)",
+      ? "rgba(255, 255, 255, 0.24)"
+      : "rgba(17, 17, 17, 0.15)",
     isDark: useLightInk,
-    swatchHex: rgbToHex(...rgb2),
+    swatchHex: rgbToHex(...rgbs[1]),
   };
 }

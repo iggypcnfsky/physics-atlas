@@ -64,18 +64,20 @@
   body {
     color-scheme: light;
     font-family: var(--font-geist-serif), Georgia, serif;
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: 16px;
+    line-height: 1.5;
+    letter-spacing: 0.025em;
     font-weight: 400;
     background-color: #ececeb;
     color: #111111;
   }
 }
 
-/* Formula typography: 2.25x-2.5x larger than 14px UI chrome, inheriting contrast ink */
+/* Formula typography: 2.25x larger than 16px UI chrome, crisp mathematical kerning */
 .formula-display {
-  font-size: 32px;
+  font-size: 36px;
   line-height: 1.25;
+  letter-spacing: 0;
   color: inherit;
   overflow: visible !important;
 }

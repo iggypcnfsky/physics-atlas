@@ -129,7 +129,7 @@ export function HistorySheet({
         </SheetHeader>
 
         <ScrollArea className="flex-1 p-5">
-          <div className="space-y-6 text-[14px]">
+          <div className="space-y-6 text-[16px]">
             {/* Per-domain stats */}
             <div className="space-y-2">
               <div className="font-semibold">Skuteczność według działów</div>
