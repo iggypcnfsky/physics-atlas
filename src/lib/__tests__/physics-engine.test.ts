@@ -11,6 +11,7 @@ import { evaluateModelingGraph } from "@/lib/modeling-engine";
 import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
 import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
+import { selectClosestHandles } from "@/lib/edge-routing";
 import type { UnitFamily } from "@/types/physics";
 
 describe("Physics Formula Catalog & Algebraic Consistency", () => {
@@ -328,5 +329,37 @@ describe("Custom Formula Animations (78 unique renderers)", () => {
         }
       }
     }
+  });
+});
+
+describe("Nearest-Side Edge Routing", () => {
+  it("selects the closest facing handles in all four cardinal directions and diagonals", () => {
+    const src = { x: 500, y: 400, width: 380, height: 210 };
+
+    expect(
+      selectClosestHandles(src, { x: 0, y: 400, width: 380, height: 210 })
+    ).toEqual({ sourceHandle: "source-left", targetHandle: "target-right" });
+
+    expect(
+      selectClosestHandles(src, { x: 1000, y: 400, width: 380, height: 210 })
+    ).toEqual({ sourceHandle: "source-right", targetHandle: "target-left" });
+
+    expect(
+      selectClosestHandles(src, { x: 500, y: 800, width: 380, height: 210 })
+    ).toEqual({ sourceHandle: "source-bottom", targetHandle: "target-top" });
+
+    expect(
+      selectClosestHandles(src, { x: 500, y: 50, width: 380, height: 210 })
+    ).toEqual({ sourceHandle: "source-top", targetHandle: "target-bottom" });
+
+    // Diagonal below-left must never exit right/top or enter left/bottom
+    const diag = selectClosestHandles(src, {
+      x: 100,
+      y: 720,
+      width: 380,
+      height: 210,
+    });
+    expect(["source-left", "source-bottom"]).toContain(diag.sourceHandle);
+    expect(["target-right", "target-top"]).toContain(diag.targetHandle);
   });
 });

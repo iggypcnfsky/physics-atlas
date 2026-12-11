@@ -16,7 +16,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Compass,
   Gamepad2,
   History,
   LayoutGrid,
@@ -41,6 +40,7 @@ import { DOMAINS, DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS, FORMULA_MAP } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
 import { ATLAS_LAYOUT } from "@/lib/layout";
+import { selectClosestHandles } from "@/lib/edge-routing";
 import {
   loadLocalHistory,
   loadLocalSettings,
@@ -103,7 +103,7 @@ function createInitialAtlasNodes(): Node[] {
 const INITIAL_ATLAS_NODES: Node[] = createInitialAtlasNodes();
 
 function AtlasWorkspace() {
-  const { setCenter, fitView, getNode } = useReactFlow();
+  const { setCenter, getNode } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
@@ -240,6 +240,19 @@ function AtlasWorkspace() {
     const src = FORMULA_MAP[focusedId];
     if (!src) return [];
 
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const getRect = (id: string) => {
+      const node = nodeById.get(id);
+      const fallbackPos = ATLAS_LAYOUT.positions[id];
+      return {
+        x: node?.position.x ?? fallbackPos?.x ?? 0,
+        y: node?.position.y ?? fallbackPos?.y ?? 0,
+        width: node?.measured?.width ?? 380,
+        height: node?.measured?.height ?? 210,
+      };
+    };
+
+    const srcRect = getRect(focusedId);
     const result: Edge[] = [];
     const seen = new Set<string>();
 
@@ -248,10 +261,16 @@ function AtlasWorkspace() {
       const pairKey = [focusedId, targetId].sort().join("--");
       if (seen.has(pairKey)) continue;
       seen.add(pairKey);
+
+      const tgtRect = getRect(targetId);
+      const { sourceHandle, targetHandle } = selectClosestHandles(srcRect, tgtRect);
+
       result.push({
         id: `co-${pairKey}`,
         source: focusedId,
         target: targetId,
+        sourceHandle,
+        targetHandle,
         animated: true,
         style: {
           stroke: "#111111",
@@ -263,7 +282,7 @@ function AtlasWorkspace() {
     }
 
     return result;
-  }, [focusedId]);
+  }, [focusedId, nodes]);
 
   const jumpToFormula = (formulaId: string) => {
     const liveNode = getNode(formulaId);
@@ -444,25 +463,12 @@ function AtlasWorkspace() {
           <Button
             variant="ghost"
             onClick={() => setSearchOpen(true)}
-            className="gap-1.5 px-2 sm:px-2.5"
+            className="gap-1.5 px-2 sm:px-2.5 opacity-30 hover:opacity-75 transition-opacity"
             title="Szukaj wzoru (⌘K)"
             aria-label="Szukaj wzoru"
           >
             <Search className="size-4" />
             <span className="hidden sm:inline">Szukaj wzoru (⌘K)</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setMobileView("canvas");
-              setTimeout(() => fitView({ duration: 500, padding: 0.08 }), 50);
-            }}
-            className="hidden sm:inline-flex gap-1.5 px-2.5"
-            title="Pokaż całą mapę kontynentów"
-          >
-            <Compass className="size-4" />
-            <span className="hidden lg:inline">Cała mapa</span>
           </Button>
 
           {/* Mobile Canvas / List switch */}
@@ -940,6 +946,15 @@ function AtlasWorkspace() {
           setScreen("atlas");
         }}
       />
+
+      <a
+        href="https://iggy.love"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="fixed bottom-3.5 left-4 z-20 text-[16px] text-[#111111]/45 hover:text-[#111111]/85 transition-colors underline-offset-4 hover:underline"
+      >
+        designed by Iggy Love
+      </a>
     </div>
   );
 }

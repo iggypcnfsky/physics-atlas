@@ -604,11 +604,14 @@ function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
 
   return (
     <div className="relative pointer-events-auto">
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="!opacity-0 !pointer-events-none !size-2"
-      />
+      <Handle id="target-top" type="target" position={Position.Top} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="source-top" type="source" position={Position.Top} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="target-right" type="target" position={Position.Right} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="source-right" type="source" position={Position.Right} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="target-bottom" type="target" position={Position.Bottom} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="source-bottom" type="source" position={Position.Bottom} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="target-left" type="target" position={Position.Left} className="!opacity-0 !pointer-events-none !size-2" />
+      <Handle id="source-left" type="source" position={Position.Left} className="!opacity-0 !pointer-events-none !size-2" />
       <FormulaCardBody
         formula={data.formula}
         indexInDomain={data.indexInDomain}
@@ -617,11 +620,6 @@ function FormulaNodeComponent({ data }: NodeProps<FormulaFlowNode>) {
         dimmed={isGhost}
         onTogglePick={onTogglePick}
         onExpandChange={onExpandChange}
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="!opacity-0 !pointer-events-none !size-2"
       />
     </div>
   );
