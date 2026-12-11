@@ -98,9 +98,9 @@ export function computeAtlasLayout(): {
       domainId: domain.id,
       name: domain.name,
       x: startX - 90,
-      y: startY - 110,
+      y: startY - 170,
       width: totalW + 180,
-      height: totalH + 200,
+      height: totalH + 260,
     });
   }
 

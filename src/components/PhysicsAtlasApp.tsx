@@ -5,7 +5,6 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -27,12 +26,6 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ContinentLabelNode } from "@/components/ContinentLabelNode";
@@ -53,7 +46,6 @@ import {
   type LocalSettings,
 } from "@/lib/storage";
 import type {
-  DomainId,
   GeneratedProblem,
   Stage1Evaluation,
   Stage2Evaluation,
@@ -68,7 +60,7 @@ type AppScreen = "atlas" | "modeling";
 type Difficulty = "podstawowy" | "inżynierski" | "wyzwanie";
 
 function AtlasWorkspace() {
-  const { fitBounds, setCenter, fitView } = useReactFlow();
+  const { setCenter, fitView } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
@@ -78,9 +70,6 @@ function AtlasWorkspace() {
   const [showAllConnections, setShowAllConnections] = useState(false);
 
   const [difficulty, setDifficulty] = useState<Difficulty>("inżynierski");
-  const [activeDomainFilter, setActiveDomainFilter] = useState<DomainId | "all">(
-    "all"
-  );
 
   // Game Mode / Problem State
   const [activeProblem, setActiveProblem] = useState<GeneratedProblem | null>(
@@ -139,12 +128,15 @@ function AtlasWorkspace() {
     };
   }, []);
 
-  // Cmd+K / Ctrl+K shortcut for formula search
+  // Cmd+K / Ctrl+K / Escape shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+        setFocusedId(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -182,10 +174,11 @@ function AtlasWorkspace() {
     const continentNodes: Node[] = ATLAS_LAYOUT.continentBounds.map((cb) => {
       const dom = DOMAIN_MAP[cb.domainId];
       const count = FORMULAS.filter((f) => f.domainId === cb.domainId).length;
+      const swatchHex = getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex;
       return {
         id: `continent-${cb.domainId}`,
         type: "continentLabel",
-        position: { x: cb.x + 80, y: cb.y + 42 },
+        position: { x: cb.x + 90, y: cb.y + 18 },
         draggable: false,
         selectable: false,
         zIndex: 0,
@@ -193,6 +186,7 @@ function AtlasWorkspace() {
           name: dom.name,
           description: dom.description,
           count,
+          swatchHex,
         },
       };
     });
@@ -281,26 +275,10 @@ function AtlasWorkspace() {
     return result;
   }, [showAllConnections, focusedId]);
 
-  const jumpToContinent = (domainId: DomainId) => {
-    const bounds = ATLAS_LAYOUT.continentBounds.find(
-      (b) => b.domainId === domainId
-    );
-    if (!bounds) return;
-    fitBounds(
-      {
-        x: bounds.x,
-        y: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
-      },
-      { duration: 500, padding: 0.12 }
-    );
-  };
-
   const jumpToFormula = (formulaId: string) => {
     const pos = ATLAS_LAYOUT.positions[formulaId];
     if (!pos) return;
-    setCenter(pos.x + 155, pos.y + 96, { zoom: 0.95, duration: 500 });
+    setCenter(pos.x + 190, pos.y + 105, { zoom: 0.9, duration: 500 });
     setFocusedId(formulaId);
     setSearchOpen(false);
     setSearchQuery("");
@@ -327,10 +305,6 @@ function AtlasWorkspace() {
           mode,
           selectedFormulaIds: mode === "forward" ? selectedIds : [],
           difficulty,
-          domainFilter:
-            mode === "reverse" && activeDomainFilter !== "all"
-              ? activeDomainFilter
-              : undefined,
         }),
       });
 
@@ -737,7 +711,7 @@ function AtlasWorkspace() {
 
       {/* Forward Mode Bottom Selection Pill (when NOT in reverse game mode) */}
       {!activeProblem && selectedIds.length > 0 && (
-        <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#FFFFFF] px-3 py-2 shadow-lg">
+        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#FFFFFF] px-3 py-2 shadow-lg">
           <span className="px-2 text-[14px]">
             Wybrano: <span className="font-semibold">{selectedIds.length}</span>
           </span>
@@ -762,41 +736,6 @@ function AtlasWorkspace() {
           </Button>
         </div>
       )}
-
-      {/* Continent Jump Bar */}
-      <nav className="hidden md:flex absolute bottom-3 left-3 right-3 z-20 justify-center pointer-events-none">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF]/95 p-1.5 shadow-sm backdrop-blur-xs">
-          {DOMAINS.map((d) => {
-            const swatch = getFormulaGradient(d.id, d.id, 1).swatchHex;
-            const isActiveFilter = activeDomainFilter === d.id;
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => {
-                  jumpToContinent(d.id);
-                  setActiveDomainFilter((curr) =>
-                    curr === d.id ? "all" : d.id
-                  );
-                }}
-                className={[
-                  "inline-flex items-center gap-2 rounded-xl px-2.5 py-1 text-[14px] cursor-pointer transition-colors",
-                  isActiveFilter
-                    ? "bg-[#111111] text-[#FFFFFF]"
-                    : "hover:bg-[#F4F4F2] text-[#111111]",
-                ].join(" ")}
-                title={`Skocz do działu: ${d.name} (kliknij ponownie, aby odznaczyć filtr zadań)`}
-              >
-                <span
-                  className="size-2.5 rounded-full shrink-0 border border-black/15"
-                  style={{ backgroundColor: swatch }}
-                />
-                <span>{d.name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       {/* Main Desktop/Mobile Canvas OR Mobile List Fallback */}
       {mobileView === "list" ? (
@@ -831,6 +770,7 @@ function AtlasWorkspace() {
             edges={edges}
             nodeTypes={nodeTypes}
             className="light"
+            onPaneClick={() => setFocusedId(null)}
             fitView
             fitViewOptions={{ padding: 0.08 }}
             minZoom={0.14}
@@ -846,65 +786,68 @@ function AtlasWorkspace() {
               color="#C4C4C0"
               bgColor="#ECECEB"
             />
-            <Controls
-              position="bottom-right"
-              showInteractive={false}
-              className="!mb-14 md:!mb-14"
-            />
-            <MiniMap
-              position="bottom-left"
-              pannable
-              zoomable
-              className="!hidden lg:!block !mb-14"
-              nodeColor={(n) => {
-                if (n.type !== "formula") return "transparent";
-                const f = FORMULA_MAP[n.id];
-                if (!f) return "#D4D4D0";
-                const pos = ATLAS_LAYOUT.positions[f.id];
-                return getFormulaGradient(f.domainId, f.id, pos.indexInDomain)
-                  .swatchHex;
-              }}
-            />
+            <Controls position="bottom-right" showInteractive={false} />
           </ReactFlow>
         </div>
       )}
 
-      {/* Search Modal (Cmd+K) */}
-      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Wyszukaj wzór lub wielkość fizyczną</DialogTitle>
-          </DialogHeader>
-          <Input
-            placeholder="Wpisz nazwę wzoru, dział lub zmienną (np. Bernoulli, prędkość, tarcie)..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            autoFocus
-          />
-          <ScrollArea className="h-[340px] pr-2">
-            <div className="space-y-2">
-              {filteredSearchFormulas.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => jumpToFormula(f.id)}
-                  className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] hover:bg-[#F4F4F2] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{f.name}</div>
-                    <div className="text-[#666664]">
-                      {DOMAIN_MAP[f.domainId].name} · {f.subdomain}
-                    </div>
-                  </div>
-                  <div className="shrink-0">
-                    <Latex math={f.forms[f.defaultTarget].latex} />
-                  </div>
-                </button>
-              ))}
+      {/* Search Modal (Cmd+K) with explicit backdrop + Esc + Close button */}
+      {searchOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Wyszukaj wzór lub wielkość fizyczną"
+          onClick={() => setSearchOpen(false)}
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/20 backdrop-blur-xs pt-20 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-4 shadow-xl space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[14px]">
+                Wyszukaj wzór lub wielkość fizyczną
+              </span>
+              <Button
+                variant="ghost"
+                onClick={() => setSearchOpen(false)}
+                className="gap-1.5 px-2.5"
+              >
+                <X className="size-4" />
+                <span>Zamknij (Esc)</span>
+              </Button>
             </div>
-          </ScrollArea>
-        </DialogContent>
-      </Dialog>
+            <Input
+              placeholder="Wpisz nazwę wzoru, dział lub zmienną (np. Bernoulli, prędkość, tarcie)..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              autoFocus
+            />
+            <ScrollArea className="h-[340px] pr-2">
+              <div className="space-y-2">
+                {filteredSearchFormulas.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => jumpToFormula(f.id)}
+                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] hover:bg-[#F4F4F2] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{f.name}</div>
+                      <div className="text-[#666664]">
+                        {DOMAIN_MAP[f.domainId].name} · {f.subdomain}
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      <Latex math={f.forms[f.defaultTarget].latex} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </ScrollArea>
+          </div>
+        </div>
+      )}
 
       <SettingsDialog
         key={settingsOpen ? `open-${settings.model}` : "closed"}

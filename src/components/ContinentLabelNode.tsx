@@ -6,6 +6,7 @@ export type ContinentLabelNodeData = {
   name: string;
   description: string;
   count: number;
+  swatchHex: string;
 };
 
 export type ContinentLabelNodeType = Node<
@@ -17,13 +18,19 @@ export function ContinentLabelNode({
   data,
 }: NodeProps<ContinentLabelNodeType>) {
   return (
-    <div className="pointer-events-none select-none flex items-baseline gap-3 text-[#666664]/80">
-      <span className="font-semibold text-[14px] text-[#111111]/70">
-        {data.name}
-      </span>
-      <span className="text-[14px] text-[#666664]/70">
-        ({data.count} wzorów)
-      </span>
+    <div className="pointer-events-none select-none flex flex-col gap-2 max-w-[780px]">
+      <div className="flex items-center gap-4">
+        <span
+          className="size-4 rounded-full shrink-0 border border-black/15"
+          style={{ backgroundColor: data.swatchHex }}
+        />
+        <span className="text-[52px] leading-[1.06] tracking-[-0.02em] font-normal text-[#111111]/85">
+          {data.name}
+        </span>
+      </div>
+      <div className="pl-8 text-[14px] text-[#666664]">
+        {data.count} wzorów · {data.description}
+      </div>
     </div>
   );
 }

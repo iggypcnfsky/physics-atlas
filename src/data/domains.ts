@@ -39,7 +39,7 @@ export const DOMAINS: DomainDefinition[] = [
     description: "Ruch harmoniczny, akustyka, załamanie światła, soczewki i fotony.",
     hueStart: 268,
     hueEnd: 288,
-    center: { x: 0, y: 1750 },
+    center: { x: 0, y: 1900 },
   },
   {
     id: "fluids",
@@ -47,7 +47,7 @@ export const DOMAINS: DomainDefinition[] = [
     description: "Hydrostatyka, prawo Pascala, wypór, ciągłość strugi i Bernoulli.",
     hueStart: 188,
     hueEnd: 205,
-    center: { x: 2400, y: 1750 },
+    center: { x: 2400, y: 1900 },
   },
   {
     id: "thermodynamics",
@@ -55,7 +55,7 @@ export const DOMAINS: DomainDefinition[] = [
     description: "Gaz doskonały, ciepło, przemiany termodynamiczne, entropia i przewodnictwo.",
     hueStart: 220,
     hueEnd: 238,
-    center: { x: 4800, y: 1750 },
+    center: { x: 4800, y: 1900 },
   },
   {
     id: "electromagnetism",
@@ -63,7 +63,7 @@ export const DOMAINS: DomainDefinition[] = [
     description: "Elektrostatyka, obwody prądu stałego, pole magnetyczne i indukcja.",
     hueStart: 314,
     hueEnd: 334,
-    center: { x: 7200, y: 1750 },
+    center: { x: 7200, y: 1900 },
   },
 ];
 
