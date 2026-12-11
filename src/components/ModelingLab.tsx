@@ -119,7 +119,7 @@ function ModelingEdgeComponent({
             transform: `translate(-50%, -50%) translate(${labelX + (data?.labelOffsetX ?? 0)}px, ${labelY}px)`,
             pointerEvents: "all",
           }}
-          className="nodrag nopan flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1 text-[16px] text-[#111111] shadow-sm"
+          className="nodrag nopan flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1 text-ui text-[#111111] shadow-sm"
         >
           <span className="flex items-center gap-1">
             {data?.symbolLatex && <Latex math={data.symbolLatex} />}
@@ -922,8 +922,8 @@ export function ModelingLab({
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col md:flex-row overflow-hidden bg-[#ECECEB]">
       {/* Mobile-only top switcher between Treść zadania & Stół modelowania */}
-      <div className="md:hidden shrink-0 flex items-center justify-between gap-2 border-b border-[#DCDCD9] bg-[#FFFFFF] px-3 py-2 z-30">
-        <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
+      <div className="md:hidden shrink-0 flex items-center justify-between gap-2 border-b border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1.5 z-30">
+        <Button variant="ghost" onClick={onBackToMap} className="h-8 gap-1 px-2 text-ui">
           <ArrowLeft className="size-4" />
           <span>Mapa</span>
         </Button>
@@ -932,7 +932,7 @@ export function ModelingLab({
             type="button"
             onClick={() => setMobileTab("problem")}
             className={[
-              "rounded-lg px-3 py-1 text-[16px] cursor-pointer",
+              "rounded-lg px-2.5 py-1 text-ui cursor-pointer",
               mobileTab === "problem"
                 ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
                 : "text-[#666664]",
@@ -944,7 +944,7 @@ export function ModelingLab({
             type="button"
             onClick={() => setMobileTab("canvas")}
             className={[
-              "rounded-lg px-3 py-1 text-[16px] cursor-pointer",
+              "rounded-lg px-2.5 py-1 text-ui cursor-pointer",
               mobileTab === "canvas"
                 ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
                 : "text-[#666664]",
@@ -958,11 +958,12 @@ export function ModelingLab({
             size="icon"
             onClick={onGenerateNewProblem}
             disabled={generatingNewProblem}
-            className={
+            className={[
+              "size-8",
               startEmpty || !hasAiAccess
                 ? "bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
-                : "bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
-            }
+                : "bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85",
+            ].join(" ")}
             title={
               hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
             }
@@ -984,7 +985,7 @@ export function ModelingLab({
       </div>
 
       {generateError && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-[16px]">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-ui">
           <span>{generateError}</span>
           {onDismissGenerateError && (
             <button
@@ -1011,11 +1012,11 @@ export function ModelingLab({
             <ArrowLeft className="size-4" />
             <span>Wróć na mapę</span>
           </Button>
-          <span className="font-semibold text-[16px]">Stół modelowania</span>
+          <span className="font-semibold text-ui">Stół modelowania</span>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-6">
-          <div className="space-y-7 pb-8 text-[16px]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 md:px-6 md:py-6">
+          <div className="space-y-5 md:space-y-7 pb-8 text-ui">
             {/* AI Schematic Trigger + Diagram Display right above problem statement */}
             {(diagram || hasAiAccess) && (
               <div className="space-y-3">
@@ -1104,7 +1105,7 @@ export function ModelingLab({
                 )}
 
                 {diagramError && (
-                  <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-[16px] text-[#111111] flex items-center justify-between gap-2">
+                  <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-ui text-[#111111] flex items-center justify-between gap-2">
                     <span>{diagramError}</span>
                     <button
                       type="button"
@@ -1308,7 +1309,7 @@ export function ModelingLab({
                                   backgroundColor: grad.surfaceOverlay,
                                   color: grad.ink,
                                 }}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[16px] cursor-pointer hover:opacity-85"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-ui cursor-pointer hover:opacity-85"
                               >
                                 {alreadyOnDesk ? (
                                   <>
@@ -1529,7 +1530,7 @@ export function ModelingLab({
       >
         <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm text-[16px]">
+            <div className="flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm text-ui">
               <span>
                 Karty na stole:{" "}
                 <span className="font-semibold">{instances.length}</span>
@@ -1541,7 +1542,7 @@ export function ModelingLab({
             </div>
 
             {pendingSource && (
-              <div className="flex items-center gap-2 rounded-xl border border-[#111111] bg-[#111111] px-3 py-1.5 shadow-sm text-[16px] text-[#FFFFFF]">
+              <div className="flex items-center gap-2 rounded-xl border border-[#111111] bg-[#111111] px-3 py-1.5 shadow-sm text-ui text-[#FFFFFF]">
                 <span>Łączenie:</span>
                 {pendingSource.symbolLatex && (
                   <span className="font-semibold">
@@ -1604,10 +1605,10 @@ export function ModelingLab({
         {instances.length === 0 && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
             <div className="pointer-events-auto max-w-md rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-6 text-center shadow-sm space-y-3">
-              <div className="font-semibold text-[16px] text-[#111111]">
+              <div className="font-semibold text-ui text-[#111111]">
                 Pusty stół modelowania
               </div>
-              <p className="text-[16px] text-[#666664] leading-relaxed">
+              <p className="text-ui text-[#666664] leading-relaxed">
                 Rozkmiń z treści zadania, jakich wzorów potrzebujesz i dodaj je na
                 stół. Jeśli utkniesz, odkryj wskazówkę lub podpowiedź wzoru po
                 lewej.
@@ -1715,7 +1716,7 @@ export function ModelingLab({
           className="w-[95vw] max-w-[95vw] sm:max-w-[95vw] h-[90vh] flex flex-col p-6 gap-4 bg-[#FFFFFF] border border-[#DCDCD9]"
         >
           <DialogHeader className="shrink-0 flex-row items-center justify-between gap-3">
-            <DialogTitle className="flex items-center gap-2 text-[16px] font-semibold text-[#111111]">
+            <DialogTitle className="flex items-center gap-2 text-ui font-semibold text-[#111111]">
               <PenTool className="size-4 shrink-0" />
               <span>Schemat zadania</span>
             </DialogTitle>

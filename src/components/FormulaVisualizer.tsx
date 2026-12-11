@@ -136,7 +136,7 @@ export function FormulaVisualizer({
         </button>
       </div>
       <div
-        className="rounded-lg px-3 py-2 text-[16px]"
+        className="rounded-lg px-3 py-2 text-ui"
         style={{ backgroundColor: surfaceOverlay, color: ink }}
       >
         <span className="font-semibold">Gdzie w praktyce: </span>

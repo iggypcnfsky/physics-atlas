@@ -39,7 +39,7 @@ export function HistorySheet({
   onOpenChange,
   localEntries,
   onOpenProblem,
-  initialTab = "catalog",
+  initialTab = "history",
 }: HistorySheetProps) {
   const [tab, setTab] = useState<"catalog" | "history">(initialTab);
   const [domainFilter, setDomainFilter] = useState<DomainId | "all">("all");
@@ -213,12 +213,12 @@ export function HistorySheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-md p-0">
-        <SheetHeader className="border-b border-[#DCDCD9] px-5 py-4 space-y-3">
+        <SheetHeader className="border-b border-[#DCDCD9] px-4 py-3 sm:px-5 sm:py-4 space-y-2.5 sm:space-y-3">
           <div className="flex items-center justify-between pr-8">
             <SheetTitle>
-              {tab === "catalog"
-                ? "Publiczny katalog zadań"
-                : "Historia zadań i postępy"}
+              {tab === "history"
+                ? "Historia zadań i postępy"
+                : "Publiczny katalog zadań"}
             </SheetTitle>
             <Button
               variant="ghost"
@@ -234,37 +234,37 @@ export function HistorySheet({
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F4F4F2] p-1 text-[16px]">
-            <button
-              type="button"
-              onClick={() => setTab("catalog")}
-              className={[
-                "rounded-lg px-3 py-1.5 cursor-pointer transition-colors",
-                tab === "catalog"
-                  ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
-                  : "text-[#666664] hover:text-[#111111]",
-              ].join(" ")}
-            >
-              Katalog zadań ({mergedCatalog.length})
-            </button>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F4F4F2] p-1 text-ui">
             <button
               type="button"
               onClick={() => setTab("history")}
               className={[
-                "rounded-lg px-3 py-1.5 cursor-pointer transition-colors",
+                "rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors truncate",
                 tab === "history"
                   ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
                   : "text-[#666664] hover:text-[#111111]",
               ].join(" ")}
             >
-              Postępy ({mergedProblems.length})
+              Historia ({mergedProblems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("catalog")}
+              className={[
+                "rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors truncate",
+                tab === "catalog"
+                  ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
+                  : "text-[#666664] hover:text-[#111111]",
+              ].join(" ")}
+            >
+              Katalog ({mergedCatalog.length})
             </button>
           </div>
         </SheetHeader>
 
-        <ScrollArea className="flex-1 min-h-0 p-5">
+        <ScrollArea className="flex-1 min-h-0 p-4 sm:p-5">
           {tab === "catalog" ? (
-            <div className="space-y-4 text-[16px]">
+            <div className="space-y-4 text-ui">
               <p className="text-[#666664] leading-relaxed">
                 Gotowe zadania wygenerowane wcześniej w aplikacji — dostępne dla
                 każdego bez klucza API. Kliknij zadanie, aby otworzyć je w stole
@@ -276,7 +276,7 @@ export function HistorySheet({
                   type="button"
                   onClick={() => setDomainFilter("all")}
                   className={[
-                    "shrink-0 rounded-xl border px-3 py-1 text-[16px] cursor-pointer transition-colors",
+                    "shrink-0 rounded-xl border px-3 py-1 text-ui cursor-pointer transition-colors",
                     domainFilter === "all"
                       ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
                       : "border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] hover:bg-[#F7F7F5]",
@@ -290,7 +290,7 @@ export function HistorySheet({
                     type="button"
                     onClick={() => setDomainFilter(d.id)}
                     className={[
-                      "shrink-0 rounded-xl border px-3 py-1 text-[16px] cursor-pointer transition-colors",
+                      "shrink-0 rounded-xl border px-3 py-1 text-ui cursor-pointer transition-colors",
                       domainFilter === d.id
                         ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
                         : "border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] hover:bg-[#F7F7F5]",
@@ -314,7 +314,7 @@ export function HistorySheet({
               )}
             </div>
           ) : (
-            <div className="space-y-6 text-[16px]">
+            <div className="space-y-6 text-ui">
               {/* Per-domain stats */}
               <div className="space-y-2">
                 <div className="font-semibold">Skuteczność według działów</div>

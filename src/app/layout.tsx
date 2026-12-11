@@ -49,7 +49,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pl" className={`${GeistSerif.variable} h-full antialiased`}>
-      <body className="h-full overflow-hidden bg-[#ECECEB] text-[#111111] font-normal text-[16px] tracking-[0.025em]">
+      <body className="h-full overflow-hidden bg-[#ECECEB] text-[#111111] font-normal text-ui tracking-[0.015em] md:tracking-[0.025em]">
         <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>

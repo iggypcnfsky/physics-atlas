@@ -208,7 +208,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
     >
       {/* Header chrome */}
       <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
-        <span className="truncate text-[16px] font-semibold">
+        <span className="truncate text-ui font-semibold">
           {formula.name}
         </span>
 
@@ -261,7 +261,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
               <span
                 key={chip.varId}
                 style={{ backgroundColor: gradient.surfaceOverlay }}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[16px]"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-ui"
               >
                 <span>{chip.label}</span>
                 <button
@@ -286,7 +286,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
         style={{ borderColor: gradient.borderColor }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[16px]" style={{ color: gradient.inkMuted }}>
+          <span className="text-ui" style={{ color: gradient.inkMuted }}>
             Wyjście:
           </span>
           <div className="flex flex-wrap items-center gap-1">
@@ -316,7 +316,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                           : "#FAFAFA"
                         : gradient.ink,
                     }}
-                    className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
+                    className="rounded-md px-2 py-0.5 text-ui font-semibold cursor-pointer"
                   >
                     <Latex math={meta.symbolLatex} />
                   </button>
@@ -342,7 +342,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
 
         {targetVarDef && swapMenuVar === targetVarDef.id && (
           <div className="rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-2.5 text-[#111111] space-y-1.5 shadow-sm">
-            <div className="font-semibold text-[16px]">
+            <div className="font-semibold text-ui">
               Przekształć symbol w tym wzorze
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -359,7 +359,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                     setSwapMenuVar(null);
                   }}
                   className={[
-                    "rounded-lg border px-2.5 py-1 text-[16px] cursor-pointer",
+                    "rounded-lg border px-2.5 py-1 text-ui cursor-pointer",
                     instance.substitutions?.[targetVarDef.id] === sub.id
                       ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
                       : "border-[#DCDCD9] bg-[#F7F7F5] text-[#111111] hover:bg-[#ECECEB]",
@@ -379,7 +379,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                     );
                     setSwapMenuVar(null);
                   }}
-                  className="rounded-lg border border-[#DCDCD9] px-2.5 py-1 text-[16px] text-[#666664] hover:text-[#111111] cursor-pointer"
+                  className="rounded-lg border border-[#DCDCD9] px-2.5 py-1 text-ui text-[#666664] hover:text-[#111111] cursor-pointer"
                 >
                   Przywróć oryginał
                 </button>
@@ -428,7 +428,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
 
             return (
               <div key={v.id} className="space-y-1.5">
-                <div className="relative flex items-center justify-between gap-2 text-[16px]">
+                <div className="relative flex items-center justify-between gap-2 text-ui">
                   {!v.isConstant && (
                     <>
                       <Handle
@@ -495,7 +495,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                         onClick={() =>
                           ctx.onCompleteLinkTo(instance.instanceId, v.id)
                         }
-                        className="inline-flex items-center gap-1 rounded-md bg-[#111111] text-[#FFFFFF] px-2 py-0.5 text-[16px] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md bg-[#111111] text-[#FFFFFF] px-2 py-0.5 text-ui cursor-pointer"
                       >
                         <Check className="size-3.5" />
                         <span>Wepnij</span>
@@ -504,7 +504,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
 
                     {wired ? (
                       <div
-                        className="flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[16px]"
+                        className="flex items-center gap-1.5 rounded-md px-2 py-0.5 text-ui"
                         style={{ backgroundColor: gradient.surfaceOverlay }}
                       >
                         <span className="font-semibold">
@@ -523,7 +523,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                       </div>
                     ) : v.isConstant ? (
                       <span
-                        className="rounded-md px-2 py-0.5 text-[16px]"
+                        className="rounded-md px-2 py-0.5 text-ui"
                         style={{ backgroundColor: gradient.surfaceOverlay }}
                       >
                         {formatPhysicsNumber(displayVal)} {activeOpt.label}
@@ -553,21 +553,21 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                             borderColor: gradient.borderColor,
                             color: gradient.ink,
                           }}
-                          className="w-20 rounded-md border px-2 py-0.5 text-right text-[16px] outline-none"
+                          className="w-20 rounded-md border px-2 py-0.5 text-right text-ui outline-none"
                         />
                         {options.length > 1 ? (
                           <button
                             type="button"
                             onClick={() => cycleUnit(v.id, options.length)}
                             style={{ backgroundColor: gradient.surfaceOverlay }}
-                            className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
+                            className="rounded-md px-2 py-0.5 text-ui font-semibold cursor-pointer"
                             title="Zmień jednostkę"
                           >
                             {activeOpt.label}
                           </button>
                         ) : (
                           <span
-                            className="text-[16px]"
+                            className="text-ui"
                             style={{ color: gradient.inkMuted }}
                           >
                             {activeOpt.label}
@@ -593,7 +593,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                           color: isLinkingThisRow ? "#FFFFFF" : gradient.ink,
                         }}
                         className={[
-                          "inline-flex items-center justify-center gap-1 rounded-md text-[16px] cursor-pointer shrink-0 hover:opacity-85",
+                          "inline-flex items-center justify-center gap-1 rounded-md text-ui cursor-pointer shrink-0 hover:opacity-85",
                           rowOutCount > 0 && !isLinkingThisRow
                             ? "h-6 px-1.5"
                             : "size-6",
@@ -613,7 +613,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                   <div className="rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-2.5 text-[#111111] space-y-2 shadow-sm">
                     {subs.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="font-semibold text-[16px]">
+                        <div className="font-semibold text-ui">
                           Przekształć symbol w tym wzorze
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -630,7 +630,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                                 setSwapMenuVar(null);
                               }}
                               className={[
-                                "rounded-lg border px-2.5 py-1 text-[16px] cursor-pointer",
+                                "rounded-lg border px-2.5 py-1 text-ui cursor-pointer",
                                 activeSubId === sub.id
                                   ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
                                   : "border-[#DCDCD9] bg-[#F7F7F5] text-[#111111] hover:bg-[#ECECEB]",
@@ -650,7 +650,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                                 );
                                 setSwapMenuVar(null);
                               }}
-                              className="rounded-lg border border-[#DCDCD9] px-2.5 py-1 text-[16px] text-[#666664] hover:text-[#111111] cursor-pointer"
+                              className="rounded-lg border border-[#DCDCD9] px-2.5 py-1 text-ui text-[#666664] hover:text-[#111111] cursor-pointer"
                             >
                               Przywróć oryginał
                             </button>
@@ -661,7 +661,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
 
                     {producers.length > 0 && (
                       <div className="space-y-1.5 border-t border-[#DCDCD9] pt-2 first:border-t-0 first:pt-0">
-                        <div className="font-semibold text-[16px]">
+                        <div className="font-semibold text-ui">
                           Wstaw i podepnij wzór na tę zmienną
                         </div>
                         <div className="space-y-1.5">
@@ -688,7 +688,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                                   color: pfGrad.ink,
                                   borderColor: pfGrad.borderColor,
                                 }}
-                                className="w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[16px] cursor-pointer hover:opacity-90 transition-opacity"
+                                className="w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-ui cursor-pointer hover:opacity-90 transition-opacity"
                               >
                                 <span className="truncate font-semibold">
                                   {pf.name}
@@ -717,7 +717,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
           backgroundColor: gradient.surfaceOverlay,
         }}
       >
-        <div className="flex items-center gap-1.5 text-[16px] min-w-0">
+        <div className="flex items-center gap-1.5 text-ui min-w-0">
           {evaluated?.error ? (
             <span className="truncate font-semibold">{evaluated.error}</span>
           ) : (
@@ -737,7 +737,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                     backgroundColor: gradient.ink,
                     color: gradient.isDark ? "#111111" : "#FAFAFA",
                   }}
-                  className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
+                  className="rounded-md px-2 py-0.5 text-ui font-semibold cursor-pointer"
                 >
                   {targetActiveUnit.label}
                 </button>
@@ -763,7 +763,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
               : gradient.surfaceOverlay,
             color: isLinkingOutput ? "#FFFFFF" : gradient.ink,
           }}
-          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[16px] font-semibold cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-ui font-semibold cursor-pointer shrink-0"
           title="Połącz ten wynik ze zmienną w innym wzorze"
         >
           <Link2 className="size-3.5" />

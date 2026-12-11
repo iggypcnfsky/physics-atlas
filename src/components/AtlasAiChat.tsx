@@ -327,7 +327,7 @@ export function AtlasAiChat({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#111111] px-4 py-2.5 text-[16px] font-semibold text-[#FFFFFF] shadow-lg hover:bg-[#111111]/90 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#111111] px-4 py-2.5 text-ui font-semibold text-[#FFFFFF] shadow-lg hover:bg-[#111111]/90 transition-colors cursor-pointer"
           aria-label="Otwórz czat z asystentem AI"
           title="Porozmawiaj z AI, wklej własne zadanie lub poproś o wskazanie wzorów"
         >
@@ -347,7 +347,7 @@ export function AtlasAiChat({
       <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-6 py-4 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Sparkles className="size-4 shrink-0" />
-          <span className="truncate font-semibold text-[16px]">
+          <span className="truncate font-semibold text-ui">
             Asystent fizyki
           </span>
         </div>
@@ -381,7 +381,7 @@ export function AtlasAiChat({
 
       {/* Messages area */}
       <ScrollArea className="flex-1 min-h-0 px-6 py-6">
-        <div className="space-y-6 pb-4 text-[16px]">
+        <div className="space-y-6 pb-4 text-ui">
           {messages.length === 0 && (
             <div className="space-y-5">
               <div className="rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-5 text-[#111111]/85 leading-[1.75]">
@@ -395,7 +395,7 @@ export function AtlasAiChat({
                     key={idx}
                     type="button"
                     onClick={() => void sendPrompt(prompt)}
-                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-4 py-3.5 text-left text-[16px] text-[#111111] hover:bg-[#F4F4F2] transition-colors cursor-pointer leading-relaxed"
+                    className="w-full rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-4 py-3.5 text-left text-ui text-[#111111] hover:bg-[#F4F4F2] transition-colors cursor-pointer leading-relaxed"
                   >
                     {prompt}
                   </button>
@@ -452,7 +452,7 @@ export function AtlasAiChat({
                                 color: grad.ink,
                                 borderColor: grad.borderColor,
                               }}
-                              className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-left text-[16px] cursor-pointer hover:opacity-90 transition-opacity"
+                              className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-left text-ui cursor-pointer hover:opacity-90 transition-opacity"
                               title={`Przybliż na mapie: ${f.name}`}
                             >
                               <span className="font-semibold truncate max-w-[180px]">
@@ -536,7 +536,7 @@ export function AtlasAiChat({
                         onClick={() =>
                           onFocusCanvas([], "domain", msg.focusDomainId)
                         }
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 text-[16px] hover:bg-[#F4F4F2] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 text-ui hover:bg-[#F4F4F2] cursor-pointer"
                       >
                         <Crosshair className="size-4" />
                         <span>
@@ -550,7 +550,7 @@ export function AtlasAiChat({
           })}
 
           {errorMsg && (
-            <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-[16px] text-[#111111] flex items-center justify-between gap-2">
+            <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-ui text-[#111111] flex items-center justify-between gap-2">
               <span>{errorMsg}</span>
               <button
                 type="button"
@@ -592,7 +592,7 @@ export function AtlasAiChat({
             }
           }}
           placeholder="Wpisz pytanie lub treść zadania..."
-          className="flex-1 resize-none rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-4 py-3 text-[16px] text-[#111111] placeholder:text-[#666664] outline-none focus:border-[#111111]"
+          className="flex-1 resize-none rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-4 py-3 text-ui text-[#111111] placeholder:text-[#666664] outline-none focus:border-[#111111]"
         />
         <Button
           type="submit"

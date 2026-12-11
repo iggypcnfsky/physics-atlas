@@ -11,6 +11,7 @@
   --font-serif: var(--font-geist-serif), Georgia, serif;
   --font-mono: var(--font-geist-serif), Georgia, serif;
   --font-heading: var(--font-geist-serif), Georgia, serif;
+  --text-ui: var(--ui-font-size);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -34,6 +35,9 @@
 }
 
 :root {
+  --ui-font-size: 13.5px;
+  --ui-line-height: 1.42;
+  --ui-letter-spacing: 0.015em;
   --background: #ececeb;
   --foreground: #111111;
   --card: #ffffff;
@@ -55,6 +59,18 @@
   --radius: 12px;
 }
 
+@media (min-width: 768px) {
+  :root {
+    --ui-font-size: 16px;
+    --ui-line-height: 1.5;
+    --ui-letter-spacing: 0.025em;
+  }
+}
+
+@utility text-ui {
+  font-size: var(--ui-font-size);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -65,9 +81,9 @@
     color-scheme: light;
     overscroll-behavior: none;
     font-family: var(--font-geist-serif), Georgia, serif;
-    font-size: 16px;
-    line-height: 1.5;
-    letter-spacing: 0.025em;
+    font-size: var(--ui-font-size);
+    line-height: var(--ui-line-height);
+    letter-spacing: var(--ui-letter-spacing);
     font-weight: 400;
     background-color: #ececeb;
     color: #111111;
@@ -121,7 +137,7 @@
 }
 
 .formula-display-mobile .formula-display {
-  font-size: clamp(19px, 5.2vw, 28px);
+  font-size: clamp(17px, 4.6vw, 24px);
 }
 
 .formula-display .katex-display {

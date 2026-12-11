@@ -18,7 +18,7 @@ function InlineTokens({ text }: { text: string }) {
             return (
               <code
                 key={idx}
-                className="rounded-md border border-[#DCDCD9] bg-[#ECECEB] px-1.5 py-0.5 text-[16px]"
+                className="rounded-md border border-[#DCDCD9] bg-[#ECECEB] px-1.5 py-0.5 text-ui"
               >
                 {tok.value}
               </code>
@@ -47,14 +47,14 @@ export function MarkdownMath({ content }: { content: string }) {
   const blocks = parseMarkdownBlocks(content);
 
   return (
-    <div className="space-y-4 text-[16px] leading-[1.75] text-[#111111]">
+    <div className="space-y-4 text-ui leading-[1.75] text-[#111111]">
       {blocks.map((block, idx) => {
         switch (block.type) {
           case "heading":
             return (
               <div
                 key={idx}
-                className="pt-2 font-semibold text-[16px] text-[#111111]"
+                className="pt-2 font-semibold text-ui text-[#111111]"
               >
                 <InlineTokens text={block.text} />
               </div>
@@ -106,7 +106,7 @@ export function MarkdownMath({ content }: { content: string }) {
             return (
               <pre
                 key={idx}
-                className="overflow-x-auto rounded-xl border border-[#DCDCD9] bg-[#ECECEB] p-4 text-[16px]"
+                className="overflow-x-auto rounded-xl border border-[#DCDCD9] bg-[#ECECEB] p-4 text-ui"
               >
                 <code>{block.code}</code>
               </pre>

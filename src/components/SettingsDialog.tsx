@@ -73,7 +73,7 @@ export function SettingsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 text-[16px]">
+        <div className="space-y-4 text-ui">
           <div className="rounded-xl border border-[#DCDCD9] bg-[#F6F6F5] p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[#666664]">

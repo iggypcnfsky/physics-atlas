@@ -178,7 +178,7 @@ function FormulaCardBodyInner({
               </span>
             )}
             <span
-              className="truncate text-[16px] font-semibold"
+              className="truncate text-ui font-semibold"
               style={{ color: gradient.ink }}
               title={`${domain.name} — ${formula.name}`}
             >
@@ -258,7 +258,7 @@ function FormulaCardBodyInner({
         className={[
           "flex flex-col items-center justify-center text-center",
           compactMobile
-            ? "px-4 py-8 formula-display-mobile"
+            ? "px-3.5 py-5 formula-display-mobile"
             : isExpanded
             ? "px-9 py-8"
             : "px-11 py-12",
@@ -269,7 +269,7 @@ function FormulaCardBodyInner({
         </div>
         {substitutedSummaryLatex && (
           <div
-            className="mt-2 rounded-lg px-3 py-1 text-[16px]"
+            className="mt-2 rounded-lg px-3 py-1 text-ui"
             style={{
               backgroundColor: gradient.surfaceOverlay,
               color: gradient.ink,
@@ -301,7 +301,7 @@ function FormulaCardBodyInner({
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="text-[16px]" style={{ color: gradient.inkMuted }}>
+          <div className="text-ui" style={{ color: gradient.inkMuted }}>
             {domain.name} · {formula.subdomain}
           </div>
           <div className="space-y-2">
@@ -310,7 +310,7 @@ function FormulaCardBodyInner({
               return (
                 <div
                   key={v.id}
-                  className="flex items-baseline justify-between gap-3 text-[16px]"
+                  className="flex items-baseline justify-between gap-3 text-ui"
                 >
                   <div className="flex items-baseline gap-2 min-w-0">
                     <span className="font-semibold shrink-0">
@@ -319,7 +319,7 @@ function FormulaCardBodyInner({
                     <span className="truncate">{v.name}</span>
                   </div>
                   <span
-                    className="shrink-0 text-[16px]"
+                    className="shrink-0 text-ui"
                     style={{ color: gradient.inkMuted }}
                   >
                     {v.constantNote ?? baseUnit}
@@ -329,7 +329,7 @@ function FormulaCardBodyInner({
             })}
           </div>
           <div
-            className="rounded-lg px-3 py-2 text-[16px]"
+            className="rounded-lg px-3 py-2 text-ui"
             style={{
               backgroundColor: gradient.surfaceOverlay,
               color: gradient.ink,
@@ -352,7 +352,7 @@ function FormulaCardBodyInner({
         >
           {/* Variable selector to rearrange the formula */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[16px]" style={{ color: gradient.inkMuted }}>
+            <span className="text-ui" style={{ color: gradient.inkMuted }}>
               Wyznacz zmienną:
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -375,7 +375,7 @@ function FormulaCardBodyInner({
                             : "#FAFAFA"
                           : gradient.ink,
                       }}
-                      className="rounded-md px-2.5 py-1 text-[16px] font-semibold transition-colors cursor-pointer"
+                      className="rounded-md px-2.5 py-1 text-ui font-semibold transition-colors cursor-pointer"
                     >
                       <Latex math={v.symbolLatex} />
                     </button>
@@ -413,7 +413,7 @@ function FormulaCardBodyInner({
 
                 return (
                   <div key={v.id} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[16px]">
+                    <div className="flex items-center justify-between gap-2 text-ui">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-semibold">
                           <Latex math={v.symbolLatex} />
@@ -429,7 +429,7 @@ function FormulaCardBodyInner({
                       <div className="flex items-center gap-1.5 shrink-0">
                         {v.isConstant ? (
                           <span
-                            className="px-2 py-0.5 rounded-md text-[16px]"
+                            className="px-2 py-0.5 rounded-md text-ui"
                             style={{ backgroundColor: gradient.surfaceOverlay }}
                           >
                             {formatPhysicsNumber(displayVal)} {activeOpt.label}
@@ -458,7 +458,7 @@ function FormulaCardBodyInner({
                                 borderColor: gradient.borderColor,
                                 color: gradient.ink,
                               }}
-                              className="w-24 rounded-md border px-2 py-0.5 text-right text-[16px] outline-none"
+                              className="w-24 rounded-md border px-2 py-0.5 text-right text-ui outline-none"
                             />
                             {options.length > 1 ? (
                               <button
@@ -468,14 +468,14 @@ function FormulaCardBodyInner({
                                   backgroundColor: gradient.surfaceOverlay,
                                   color: gradient.ink,
                                 }}
-                                className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer hover:opacity-80"
+                                className="rounded-md px-2 py-0.5 text-ui font-semibold cursor-pointer hover:opacity-80"
                                 title="Kliknij, aby zmienić jednostkę"
                               >
                                 {activeOpt.label}
                               </button>
                             ) : (
                               <span
-                                className="px-1.5 text-[16px]"
+                                className="px-1.5 text-ui"
                                 style={{ color: gradient.inkMuted }}
                               >
                                 {activeOpt.label}
@@ -523,7 +523,7 @@ function FormulaCardBodyInner({
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5"
             style={{ backgroundColor: gradient.surfaceOverlay }}
           >
-            <div className="flex items-center gap-2 text-[16px]">
+            <div className="flex items-center gap-2 text-ui">
               <span>Wynik:</span>
               <span className="font-semibold">
                 {targetVarDef && <Latex math={targetVarDef.symbolLatex} />} ={" "}
@@ -543,7 +543,7 @@ function FormulaCardBodyInner({
                     backgroundColor: gradient.ink,
                     color: gradient.isDark ? "#111111" : "#FAFAFA",
                   }}
-                  className="rounded-md px-2 py-0.5 text-[16px] font-semibold cursor-pointer"
+                  className="rounded-md px-2 py-0.5 text-ui font-semibold cursor-pointer"
                   title="Kliknij, aby przeliczyć jednostkę wyniku"
                 >
                   {targetUnitLabel}
@@ -567,7 +567,7 @@ function FormulaCardBodyInner({
                       : "#FAFAFA"
                     : gradient.ink,
                 }}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[16px] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui cursor-pointer"
                 title="Pokaż podstawione liczby"
               >
                 <Eye className="size-3.5" />
@@ -575,7 +575,7 @@ function FormulaCardBodyInner({
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[16px] cursor-pointer hover:opacity-75"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui cursor-pointer hover:opacity-75"
                 title="Przywróć domyślne wartości"
               >
                 <RotateCcw className="size-3.5" />
