@@ -23,7 +23,9 @@ import {
   Lightbulb,
   ListOrdered,
   Loader2,
+  PenTool,
   Plus,
+  RefreshCw,
   Send,
   Sparkles,
   X,
@@ -38,6 +40,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Latex } from "@/components/Latex";
+import { ProblemDiagram } from "@/components/ProblemDiagram";
 import {
   ModelingCanvasContext,
   ModelingNode,
@@ -47,6 +50,7 @@ import {
 } from "@/components/ModelingNode";
 import { DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS, FORMULA_MAP, getDefaultSIValues } from "@/data/formulas";
+import type { ProblemDiagramSpec } from "@/lib/diagram-spec";
 import { getFormulaGradient } from "@/lib/gradients";
 import { ATLAS_LAYOUT } from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
@@ -261,9 +265,52 @@ export function ModelingLab({
   const [submitting, setSubmitting] = useState(false);
   const [evaluation, setEvaluation] = useState<Stage2Evaluation | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [diagram, setDiagram] = useState<ProblemDiagramSpec | null>(null);
+  const [diagramVisible, setDiagramVisible] = useState(true);
+  const [generatingDiagram, setGeneratingDiagram] = useState(false);
+  const [diagramError, setDiagramError] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"problem" | "canvas">(() =>
     startEmpty || autoRevealSolution ? "problem" : "canvas"
   );
+
+  const handleGenerateDiagram = async () => {
+    if (generatingDiagram) return;
+    setDiagramError(null);
+    setGeneratingDiagram(true);
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (openRouterKey) headers["x-openrouter-key"] = openRouterKey;
+      if (model) headers["x-openrouter-model"] = model;
+
+      const res = await fetch("/api/ai/generate-diagram", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: problem.title,
+          statement: problem.statement,
+          givenValues: problem.givenValues,
+          targetVariable: problem.targetVariable,
+        }),
+      });
+      const json = (await res.json()) as {
+        diagram?: ProblemDiagramSpec;
+        error?: string;
+      };
+      if (!res.ok || !json.diagram) {
+        throw new Error(json.error || "Nie udało się narysować schematu.");
+      }
+      setDiagram(json.diagram);
+      setDiagramVisible(true);
+    } catch (err) {
+      setDiagramError(
+        err instanceof Error ? err.message : "Błąd generowania schematu."
+      );
+    } finally {
+      setGeneratingDiagram(false);
+    }
+  };
 
   const evaluationGraph = useMemo(
     () => evaluateModelingGraph(instances, links),
@@ -861,9 +908,9 @@ export function ModelingLab({
   }, [pickerQuery]);
 
   return (
-    <div className="relative flex h-full w-full flex-col md:flex-row bg-[#ECECEB]">
+    <div className="relative flex h-full min-h-0 w-full flex-col md:flex-row overflow-hidden bg-[#ECECEB]">
       {/* Mobile-only top switcher between Treść zadania & Stół modelowania */}
-      <div className="md:hidden flex items-center justify-between gap-2 border-b border-[#DCDCD9] bg-[#FFFFFF] px-3 py-2 z-30">
+      <div className="md:hidden shrink-0 flex items-center justify-between gap-2 border-b border-[#DCDCD9] bg-[#FFFFFF] px-3 py-2 z-30">
         <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
           <ArrowLeft className="size-4" />
           <span>Mapa</span>
@@ -939,11 +986,11 @@ export function ModelingLab({
       {/* Left Monochrome Problem & Verification Sidebar */}
       <aside
         className={[
-          "z-20 w-full md:w-[430px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex-col flex-1 md:flex-initial md:h-full",
+          "z-20 w-full md:w-[430px] shrink-0 border-b md:border-b-0 md:border-r border-[#DCDCD9] bg-[#FFFFFF] flex-col flex-1 min-h-0 overflow-hidden md:flex-initial md:h-full",
           mobileTab === "problem" ? "flex" : "hidden md:flex",
         ].join(" ")}
       >
-        <div className="hidden md:flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-6 py-4">
+        <div className="hidden md:flex shrink-0 items-center justify-between gap-2 border-b border-[#DCDCD9] px-6 py-4">
           <Button variant="ghost" onClick={onBackToMap} className="gap-1.5 px-2">
             <ArrowLeft className="size-4" />
             <span>Wróć na mapę</span>
@@ -951,8 +998,98 @@ export function ModelingLab({
           <span className="font-semibold text-[16px]">Stół modelowania</span>
         </div>
 
-        <ScrollArea className="flex-1 px-6 py-6">
-          <div className="space-y-7 pb-6 text-[16px]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-6">
+          <div className="space-y-7 pb-8 text-[16px]">
+            {/* AI Schematic Trigger + Diagram Display right above problem statement */}
+            <div className="space-y-3">
+              {!diagram ? (
+                <Button
+                  variant="outline"
+                  onClick={() => void handleGenerateDiagram()}
+                  disabled={generatingDiagram}
+                  className="w-full justify-center gap-2 bg-[#F7F7F5] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB]"
+                >
+                  {generatingDiagram ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <PenTool className="size-4" />
+                  )}
+                  <span>
+                    {generatingDiagram
+                      ? "Rysuję schemat zadania..."
+                      : "Narysuj schemat zadania (AI)"}
+                  </span>
+                </Button>
+              ) : !diagramVisible ? (
+                <Button
+                  variant="outline"
+                  onClick={() => setDiagramVisible(true)}
+                  className="w-full justify-center gap-2 bg-[#F7F7F5] border-[#DCDCD9] text-[#111111] hover:bg-[#ECECEB]"
+                >
+                  <PenTool className="size-4" />
+                  <span>Pokaż schemat zadania</span>
+                </Button>
+              ) : (
+                <div className="rounded-2xl border border-[#DCDCD9] bg-[#F7F7F5] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-[#111111]">
+                      <PenTool className="size-4 shrink-0" />
+                      <span>Schemat zadania</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateDiagram()}
+                        disabled={generatingDiagram}
+                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                        title="Narysuj nowy schemat"
+                        aria-label="Narysuj nowy schemat"
+                      >
+                        <RefreshCw
+                          className={`size-4 ${
+                            generatingDiagram ? "animate-spin" : ""
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiagramVisible(false)}
+                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#666664] hover:bg-[#ECECEB] hover:text-[#111111] cursor-pointer"
+                        title="Ukryj schemat"
+                        aria-label="Ukryj schemat"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] p-3">
+                    <ProblemDiagram spec={diagram} />
+                  </div>
+
+                  {diagram.caption && (
+                    <p className="text-[16px] text-[#666664] leading-snug">
+                      {diagram.caption}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {diagramError && (
+                <div className="rounded-xl border border-[#111111] bg-[#FFFFFF] p-3 text-[16px] text-[#111111] flex items-center justify-between gap-2">
+                  <span>{diagramError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDiagramError(null)}
+                    className="text-[#666664] hover:text-[#111111] cursor-pointer shrink-0"
+                    aria-label="Zamknij błąd schematu"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div className="space-y-3">
               <div className="font-semibold text-[#111111]">
                 {problem.title}
@@ -1351,13 +1488,13 @@ export function ModelingLab({
               )}
             </div>
           </div>
-        </ScrollArea>
+        </div>
       </aside>
 
       {/* Right Interactive Modeling Canvas */}
       <div
         className={[
-          "relative flex-1 h-full",
+          "relative flex-1 min-h-0 h-full",
           mobileTab === "canvas" ? "block" : "hidden md:block",
         ].join(" ")}
       >

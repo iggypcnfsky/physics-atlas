@@ -17,6 +17,12 @@ import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
 import { FORMULA_SCENE_RENDERERS } from "@/lib/visualizers";
 import { selectClosestHandles } from "@/lib/edge-routing";
 import { pickRandomFormulaSet } from "@/lib/random-problem";
+import {
+  buildArrowHeadPoints,
+  buildSpringPath,
+  computeDiagramViewBox,
+  sanitizeDiagramSpec,
+} from "@/lib/diagram-spec";
 import { createSentinelSplitter } from "@/lib/chat-stream";
 import {
   parseInlineMarkdownMath,
@@ -1055,5 +1061,56 @@ $$
     });
     expect(result.actions[2].type).toBe("focus_formulas");
     expect(result.actions[3].type).toBe("focus_domain");
+  });
+});
+
+describe("AI Problem Schematic Spec & Geometry", () => {
+  it("sanitizes all 9 diagram primitives, clamps bounds, and rejects invalid/empty diagrams", () => {
+    const spec = sanitizeDiagramSpec({
+      caption: "   Oscylator oraz równia pochyła   ",
+      elements: [
+        { type: "ground", x1: -200, y1: 190, x2: 700, y2: 190, hatchSide: "below" },
+        { type: "incline", x1: 65, y1: 190, x2: 310, y2: 190, x3: 310, y3: 90, angleLabel: "α = 30°" },
+        { type: "box", x: 200, y: 150, width: 52, height: 36, rotation: -15, label: "m = 2 kg", fill: "soft" },
+        { type: "circle", cx: 310, cy: 85, r: 16, label: "bloczek", fill: "none" },
+        { type: "spring", x1: 50, y1: 140, x2: 170, y2: 140, coils: 8, width: 16, label: "k = ?" },
+        { type: "line", x1: 50, y1: 60, x2: 200, y2: 60, dashed: true, muted: true, label: "h" },
+        { type: "arrow", x1: 200, y1: 150, x2: 270, y2: 150, label: "F = ?", emphasis: "primary" },
+        { type: "curve", x1: 80, y1: 170, cx: 190, cy: 50, x2: 300, y2: 170, dashed: true, arrowEnd: true, label: "tor" },
+        { type: "label", x: 200, y: 30, text: "Układ odniesienia", align: "center", muted: true },
+        { type: "unknown-shape", x: 10 },
+        { type: "box", x: Number.NaN, y: 50 },
+      ],
+    });
+
+    expect(spec.caption).toBe("Oscylator oraz równia pochyła");
+    expect(spec.elements).toHaveLength(9);
+    expect(spec.elements[0]).toMatchObject({ type: "ground", x1: -40, x2: 480 });
+    expect(() => sanitizeDiagramSpec({ elements: [] })).toThrow();
+    expect(() => sanitizeDiagramSpec(null)).toThrow();
+  });
+
+  it("builds valid SVG spring paths, arrow heads, and padded diagram viewBox bounds", () => {
+    const springD = buildSpringPath(60, 120, 180, 120, 6, 16);
+    expect(springD.startsWith("M 60.0 120.0")).toBe(true);
+    expect(springD.endsWith("L 180.0 120.0")).toBe(true);
+
+    const arrowPts = buildArrowHeadPoints(200, 100, 140, 100, 10, 6);
+    expect(arrowPts.split(" ")).toHaveLength(3);
+    expect(arrowPts.startsWith("200.0,100.0")).toBe(true);
+
+    const vb = computeDiagramViewBox({
+      caption: "Klocek",
+      width: 400,
+      height: 240,
+      elements: [
+        { type: "ground", x1: 60, y1: 180, x2: 340, y2: 180, hatchSide: "below" },
+        { type: "box", x: 200, y: 160, width: 50, height: 40, label: "m" },
+      ],
+    });
+    expect(vb.width).toBeGreaterThanOrEqual(260);
+    expect(vb.height).toBeGreaterThanOrEqual(150);
+    expect(vb.x).toBeLessThan(60);
+    expect(vb.y).toBeLessThan(140);
   });
 });
