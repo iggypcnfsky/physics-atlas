@@ -6,7 +6,11 @@ import {
   getDefaultSIValues,
 } from "@/data/formulas";
 import { contrastRatio, getFormulaGradient } from "@/lib/gradients";
-import { ATLAS_LAYOUT, CO_OCCURRENCE_LAYOUT } from "@/lib/layout";
+import {
+  ATLAS_LAYOUT,
+  ATLAS_VIEW_LIST,
+  CO_OCCURRENCE_LAYOUT,
+} from "@/lib/layout";
 import { evaluateModelingGraph } from "@/lib/modeling-engine";
 import { UNIT_FAMILIES, convertFromSI, convertToSI } from "@/lib/units";
 import { FORMULA_VISUALIZATIONS } from "@/lib/visualizations";
@@ -194,6 +198,37 @@ describe("Gradients, Contrast & Macro-Continent Layout", () => {
     expect(coCount).toBeGreaterThan(0);
     expect(nonCoCount).toBeGreaterThan(0);
     expect(coDistSum / coCount).toBeLessThan(nonCoDistSum / nonCoCount);
+  });
+
+  it("provides all 5 line-free Atlas grouping views with metadata and zero card overlaps", () => {
+    expect(ATLAS_VIEW_LIST).toHaveLength(5);
+
+    for (const view of ATLAS_VIEW_LIST) {
+      expect(view.label.trim().length).toBeGreaterThan(2);
+      expect(view.shortDescription.trim().length).toBeGreaterThan(5);
+      expect(view.infoText.trim().length).toBeGreaterThan(15);
+
+      for (const f of FORMULAS) {
+        const pos = view.positions[f.id];
+        expect(pos, `${view.mode} missing ${f.id}`).toBeDefined();
+        expect(Number.isFinite(pos.x)).toBe(true);
+        expect(Number.isFinite(pos.y)).toBe(true);
+        expect(pos.indexInDomain).toBe(ATLAS_LAYOUT.positions[f.id].indexInDomain);
+      }
+
+      for (let i = 0; i < FORMULAS.length; i++) {
+        for (let j = i + 1; j < FORMULAS.length; j++) {
+          const pA = view.positions[FORMULAS[i].id];
+          const pB = view.positions[FORMULAS[j].id];
+          const dx = Math.abs(pA.x - pB.x);
+          const dy = Math.abs(pA.y - pB.y);
+          expect(
+            dx >= 420 || dy >= 245,
+            `${view.mode} overlap between ${FORMULAS[i].id} and ${FORMULAS[j].id} (dx=${dx}, dy=${dy})`
+          ).toBe(true);
+        }
+      }
+    }
   });
 });
 

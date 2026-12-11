@@ -17,8 +17,8 @@ export type ContinentLabelNodeType = Node<
 function ContinentLabelNodeInner({
   data,
 }: NodeProps<ContinentLabelNodeType>) {
-  const { focusedId } = useAtlasCanvas();
-  const dimmed = Boolean(focusedId);
+  const { focusedId, aiHighlightedIds } = useAtlasCanvas();
+  const dimmed = Boolean(focusedId) || aiHighlightedIds.length > 0;
 
   return (
     <div

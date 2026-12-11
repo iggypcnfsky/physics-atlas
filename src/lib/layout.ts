@@ -1,8 +1,14 @@
-import { DOMAINS } from "@/data/domains";
+import { DOMAINS, DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS } from "@/data/formulas";
+import { getFormulaGradient } from "@/lib/gradients";
 import type { DomainId, FormulaDefinition } from "@/types/physics";
 
-export type AtlasLayoutMode = "domains" | "co-occurrence";
+export type AtlasLayoutMode =
+  | "domains"
+  | "co-occurrence"
+  | "quantity"
+  | "centrality"
+  | "structure";
 
 export interface FormulaPosition {
   x: number;
@@ -25,6 +31,23 @@ export interface CoOccurrenceEdge {
   target: string;
   weight: number;
   mutual: boolean;
+}
+
+export interface LayoutGroupLabel {
+  id: string;
+  name: string;
+  swatchHex: string;
+  x: number;
+  y: number;
+}
+
+export interface ComputedAtlasView {
+  mode: AtlasLayoutMode;
+  label: string;
+  shortDescription: string;
+  infoText: string;
+  positions: Record<string, FormulaPosition>;
+  groupLabels: LayoutGroupLabel[];
 }
 
 const CARD_W = 380;
@@ -365,3 +388,347 @@ export function computeCoOccurrenceLayout(): {
 }
 
 export const CO_OCCURRENCE_LAYOUT = computeCoOccurrenceLayout();
+
+interface LayoutSectionInput {
+  id: string;
+  name: string;
+  swatchHex: string;
+  formulas: FormulaDefinition[];
+}
+
+function buildSectionedLayout(
+  sections: LayoutSectionInput[],
+  options: { layout: "quadrants" | "tiers" }
+): {
+  positions: Record<string, FormulaPosition>;
+  groupLabels: LayoutGroupLabel[];
+} {
+  const SEC_COL_PITCH = 510;
+  const SEC_ROW_PITCH = 305;
+  const nonEmpty = sections.filter((s) => s.formulas.length > 0);
+  const positions: Record<string, FormulaPosition> = {};
+  const groupLabels: LayoutGroupLabel[] = [];
+
+  const measured = nonEmpty.map((sec) => {
+    const cols =
+      options.layout === "tiers"
+        ? Math.min(7, Math.max(4, sec.formulas.length))
+        : sec.formulas.length <= 9
+        ? 3
+        : sec.formulas.length <= 16
+        ? 4
+        : 5;
+    const rows = Math.ceil(sec.formulas.length / cols);
+    const width = (cols - 1) * SEC_COL_PITCH + CARD_W;
+    const height = (rows - 1) * SEC_ROW_PITCH + CARD_H + 28;
+    return { sec, cols, rows, width, height };
+  });
+
+  if (options.layout === "tiers") {
+    let currY = 0;
+    const TIER_GAP = 340;
+    const maxTierWidth = measured.reduce(
+      (acc, m) => Math.max(acc, m.width),
+      0
+    );
+
+    for (const item of measured) {
+      const startX = Math.round((maxTierWidth - item.width) / 2);
+      const startY = currY;
+      groupLabels.push({
+        id: `group-${item.sec.id}`,
+        name: `${item.sec.name} (${item.sec.formulas.length})`,
+        swatchHex: item.sec.swatchHex,
+        x: startX,
+        y: startY - 110,
+      });
+
+      item.sec.formulas.forEach((f, idx) => {
+        const col = idx % item.cols;
+        const row = Math.floor(idx / item.cols);
+        const staggerY = col % 2 === 1 ? 14 : -14;
+        positions[f.id] = {
+          x: Math.round(startX + col * SEC_COL_PITCH),
+          y: Math.round(startY + row * SEC_ROW_PITCH + staggerY),
+          indexInDomain: ATLAS_LAYOUT.positions[f.id]?.indexInDomain ?? 0,
+        };
+      });
+
+      currY += item.height + TIER_GAP;
+    }
+
+    return { positions, groupLabels };
+  }
+
+  // 2x2 Quadrant layout
+  const QUAD_GAP_X = 440;
+  const QUAD_GAP_Y = 380;
+  const leftColWidth = Math.max(
+    measured[0]?.width ?? 0,
+    measured[2]?.width ?? 0
+  );
+  const topRowHeight = Math.max(
+    measured[0]?.height ?? 0,
+    measured[1]?.height ?? 0
+  );
+
+  measured.forEach((item, idx) => {
+    const qCol = idx % 2;
+    const qRow = Math.floor(idx / 2);
+    const startX = qCol === 0 ? 0 : leftColWidth + QUAD_GAP_X;
+    const startY = qRow === 0 ? 0 : topRowHeight + QUAD_GAP_Y;
+
+    groupLabels.push({
+      id: `group-${item.sec.id}`,
+      name: `${item.sec.name} (${item.sec.formulas.length})`,
+      swatchHex: item.sec.swatchHex,
+      x: startX,
+      y: startY - 110,
+    });
+
+    item.sec.formulas.forEach((f, fIdx) => {
+      const col = fIdx % item.cols;
+      const row = Math.floor(fIdx / item.cols);
+      const staggerY = col % 2 === 1 ? 14 : -14;
+      positions[f.id] = {
+        x: Math.round(startX + col * SEC_COL_PITCH),
+        y: Math.round(startY + row * SEC_ROW_PITCH + staggerY),
+        indexInDomain: ATLAS_LAYOUT.positions[f.id]?.indexInDomain ?? 0,
+      };
+    });
+  });
+
+  return { positions, groupLabels };
+}
+
+function getQuantityBucketId(f: FormulaDefinition): string {
+  const tv = f.variables.find((v) => v.id === f.defaultTarget);
+  const fam = tv?.unitFamily ?? "none";
+  if (["energy", "power", "entropy", "heatFlux"].includes(fam)) {
+    return "energy-power";
+  }
+  if (
+    [
+      "force",
+      "momentum",
+      "torque",
+      "angularMomentum",
+      "momentOfInertia",
+    ].includes(fam)
+  ) {
+    return "forces-inertia";
+  }
+  if (
+    [
+      "velocity",
+      "length",
+      "acceleration",
+      "time",
+      "angularVelocity",
+      "frequency",
+      "angle",
+    ].includes(fam)
+  ) {
+    return "motion-waves";
+  }
+  return "pressure-fields";
+}
+
+function getStructureBucketId(f: FormulaDefinition): string {
+  const lx = f.forms[f.defaultTarget].latex;
+  if (/\\sqrt|\\sin|\\cos|\\tan|\\arcsin|\\log|\\ln/.test(lx)) {
+    return "roots-trig";
+  }
+  if (/\^2|\^4/.test(lx)) {
+    return "powers";
+  }
+  if (/\\frac|\+|-/.test(lx)) {
+    return "ratios-balances";
+  }
+  return "products";
+}
+
+function computeAllAtlasViews(): Record<AtlasLayoutMode, ComputedAtlasView> {
+  const domainGroupLabels: LayoutGroupLabel[] = ATLAS_LAYOUT.continentBounds.map(
+    (cb) => ({
+      id: `continent-${cb.domainId}`,
+      name: DOMAIN_MAP[cb.domainId].name,
+      swatchHex: getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex,
+      x: cb.x + 90,
+      y: cb.y + 38,
+    })
+  );
+
+  // Build undirected degrees for centrality view
+  const adj = new Map<string, Set<string>>();
+  for (const f of FORMULAS) adj.set(f.id, new Set());
+  for (const f of FORMULAS) {
+    for (const targetId of f.coOccursWith) {
+      if (adj.has(targetId)) {
+        adj.get(f.id)!.add(targetId);
+        adj.get(targetId)!.add(f.id);
+      }
+    }
+  }
+  const degreeOf = (id: string) => adj.get(id)?.size ?? 0;
+
+  const quantityLayout = buildSectionedLayout(
+    [
+      {
+        id: "energy-power",
+        name: "Energia, praca i moc",
+        swatchHex: "#111111",
+        formulas: FORMULAS.filter((f) => getQuantityBucketId(f) === "energy-power"),
+      },
+      {
+        id: "forces-inertia",
+        name: "Siły, pęd i bezwładność",
+        swatchHex: "#444442",
+        formulas: FORMULAS.filter(
+          (f) => getQuantityBucketId(f) === "forces-inertia"
+        ),
+      },
+      {
+        id: "motion-waves",
+        name: "Ruch, czas i fale",
+        swatchHex: "#666664",
+        formulas: FORMULAS.filter((f) => getQuantityBucketId(f) === "motion-waves"),
+      },
+      {
+        id: "pressure-fields",
+        name: "Ciśnienie, pola i obwody",
+        swatchHex: "#8C8C88",
+        formulas: FORMULAS.filter(
+          (f) => getQuantityBucketId(f) === "pressure-fields"
+        ),
+      },
+    ],
+    { layout: "quadrants" }
+  );
+
+  const byDegreeDesc = (a: FormulaDefinition, b: FormulaDefinition) =>
+    degreeOf(b.id) - degreeOf(a.id) || a.id.localeCompare(b.id);
+
+  const centralityLayout = buildSectionedLayout(
+    [
+      {
+        id: "tier-hub",
+        name: "Rdzeń fizyki · najczęstsze (6+ powiązań)",
+        swatchHex: "#111111",
+        formulas: FORMULAS.filter((f) => degreeOf(f.id) >= 6).sort(byDegreeDesc),
+      },
+      {
+        id: "tier-bridge",
+        name: "Częste pomosty między działami (4–5 powiązań)",
+        swatchHex: "#444442",
+        formulas: FORMULAS.filter(
+          (f) => degreeOf(f.id) >= 4 && degreeOf(f.id) <= 5
+        ).sort(byDegreeDesc),
+      },
+      {
+        id: "tier-core",
+        name: "Wzory bazowe (3 powiązania)",
+        swatchHex: "#666664",
+        formulas: FORMULAS.filter((f) => degreeOf(f.id) === 3).sort(byDegreeDesc),
+      },
+      {
+        id: "tier-spec",
+        name: "Wzory specjalistyczne (1–2 powiązania)",
+        swatchHex: "#8C8C88",
+        formulas: FORMULAS.filter((f) => degreeOf(f.id) <= 2).sort(byDegreeDesc),
+      },
+    ],
+    { layout: "tiers" }
+  );
+
+  const structureLayout = buildSectionedLayout(
+    [
+      {
+        id: "products",
+        name: "Proste proporcjonalności (iloczyny)",
+        swatchHex: "#111111",
+        formulas: FORMULAS.filter((f) => getStructureBucketId(f) === "products"),
+      },
+      {
+        id: "ratios-balances",
+        name: "Ilorazy, sumy i bilanse",
+        swatchHex: "#444442",
+        formulas: FORMULAS.filter(
+          (f) => getStructureBucketId(f) === "ratios-balances"
+        ),
+      },
+      {
+        id: "powers",
+        name: "Zależności kwadratowe i potęgowe",
+        swatchHex: "#666664",
+        formulas: FORMULAS.filter((f) => getStructureBucketId(f) === "powers"),
+      },
+      {
+        id: "roots-trig",
+        name: "Pierwiastki, trygonometria i logarytmy",
+        swatchHex: "#8C8C88",
+        formulas: FORMULAS.filter(
+          (f) => getStructureBucketId(f) === "roots-trig"
+        ),
+      },
+    ],
+    { layout: "quadrants" }
+  );
+
+  return {
+    domains: {
+      mode: "domains",
+      label: "Działy",
+      shortDescription: "Klasyczny podział na 8 działów fizyki",
+      infoText:
+        "Klasyczny podział tematyczny na 8 działów. Kolor karty oznacza dział, a wzory pomostowe są wysunięte w stronę sąsiednich działów.",
+      positions: ATLAS_LAYOUT.positions,
+      groupLabels: domainGroupLabels,
+    },
+    "co-occurrence": {
+      mode: "co-occurrence",
+      label: "Powiązania",
+      shortDescription: "Im częściej używane razem, tym bliżej siebie",
+      infoText:
+        "Układ przestrzenny bez linii — im częściej dwa wzory występują razem w zadaniach (nawet z różnych działów), tym bliżej siebie leżą. Kliknij dowolny wzór, aby podejrzeć jego połączenia.",
+      positions: CO_OCCURRENCE_LAYOUT.positions,
+      groupLabels: [],
+    },
+    quantity: {
+      mode: "quantity",
+      label: "Szukana wielkość",
+      shortDescription: "Grupowanie według tego, co wzór wylicza",
+      infoText:
+        "Wzory pogrupowane po szukanej wielkości fizycznej (energia i moc, siły i pęd, ruch i fale, ciśnienie oraz pola) — przydatne, gdy wiesz, co masz policzyć w zadaniu.",
+      positions: quantityLayout.positions,
+      groupLabels: quantityLayout.groupLabels,
+    },
+    centrality: {
+      mode: "centrality",
+      label: "Częstość w zadaniach",
+      shortDescription: "Od 9 kluczowych fundamentów po specjalizacje",
+      infoText:
+        "4 poziomy ważności od góry do dołu według liczby powiązań z innymi wzorami — od 9 najbardziej uniwersalnych wzorów rdzeniowych po wzory specjalistyczne.",
+      positions: centralityLayout.positions,
+      groupLabels: centralityLayout.groupLabels,
+    },
+    structure: {
+      mode: "structure",
+      label: "Struktura matematyczna",
+      shortDescription: "Podział według kształtu i skalowania wzoru",
+      infoText:
+        "Wzory pogrupowane według charakteru matematycznego (liniowe iloczyny, bilanse i ilorazy, potęgi oraz pierwiastki i funkcje trygonometryczne) — ułatwia wyczucie, jak wynik skaluje się ze zmianą danych.",
+      positions: structureLayout.positions,
+      groupLabels: structureLayout.groupLabels,
+    },
+  };
+}
+
+export const ATLAS_VIEWS = computeAllAtlasViews();
+export const ATLAS_VIEW_LIST: ComputedAtlasView[] = [
+  ATLAS_VIEWS.domains,
+  ATLAS_VIEWS["co-occurrence"],
+  ATLAS_VIEWS.quantity,
+  ATLAS_VIEWS.centrality,
+  ATLAS_VIEWS.structure,
+];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -20,6 +20,8 @@ import {
   Dices,
   Gamepad2,
   History,
+  Info,
+  Layers,
   LayoutGrid,
   Lightbulb,
   List,
@@ -27,7 +29,9 @@ import {
   Network,
   Search,
   Settings,
+  Sigma,
   Sparkles,
+  Target,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,8 +49,8 @@ import { DOMAINS, DOMAIN_MAP } from "@/data/domains";
 import { FORMULAS, FORMULA_MAP } from "@/data/formulas";
 import { getFormulaGradient } from "@/lib/gradients";
 import {
-  ATLAS_LAYOUT,
-  CO_OCCURRENCE_LAYOUT,
+  ATLAS_VIEWS,
+  ATLAS_VIEW_LIST,
   type AtlasLayoutMode,
 } from "@/lib/layout";
 import { selectClosestHandles } from "@/lib/edge-routing";
@@ -72,33 +76,41 @@ const nodeTypes = {
 
 type AppScreen = "atlas" | "modeling";
 
-function createContinentNodes(): Node[] {
-  return ATLAS_LAYOUT.continentBounds.map((cb) => {
-    const dom = DOMAIN_MAP[cb.domainId];
-    const swatchHex = getFormulaGradient(cb.domainId, cb.domainId, 1).swatchHex;
-    return {
-      id: `continent-${cb.domainId}`,
-      type: "continentLabel",
-      position: { x: cb.x + 90, y: cb.y + 38 },
-      draggable: false,
-      selectable: false,
-      zIndex: 0,
-      data: {
-        name: dom.name,
-        swatchHex,
-      },
-    };
-  });
+function getLayoutModeIcon(mode: AtlasLayoutMode) {
+  switch (mode) {
+    case "domains":
+      return <LayoutGrid className="size-4 shrink-0" />;
+    case "co-occurrence":
+      return <Network className="size-4 shrink-0" />;
+    case "quantity":
+      return <Target className="size-4 shrink-0" />;
+    case "centrality":
+      return <Layers className="size-4 shrink-0" />;
+    case "structure":
+      return <Sigma className="size-4 shrink-0" />;
+  }
 }
 
-function createAtlasNodesForMode(mode: AtlasLayoutMode): Node[] {
-  const positionMap =
-    mode === "co-occurrence"
-      ? CO_OCCURRENCE_LAYOUT.positions
-      : ATLAS_LAYOUT.positions;
+function createGroupLabelNodes(mode: AtlasLayoutMode): Node[] {
+  return ATLAS_VIEWS[mode].groupLabels.map((lbl) => ({
+    id: lbl.id,
+    type: "continentLabel",
+    position: { x: lbl.x, y: lbl.y },
+    draggable: false,
+    selectable: false,
+    zIndex: 0,
+    data: {
+      name: lbl.name,
+      swatchHex: lbl.swatchHex,
+    },
+  }));
+}
+
+function createNodesForView(mode: AtlasLayoutMode): Node[] {
+  const positionMap = ATLAS_VIEWS[mode].positions;
 
   const formulaNodes: Node[] = FORMULAS.map((f) => {
-    const layoutPos = positionMap[f.id] ?? ATLAS_LAYOUT.positions[f.id];
+    const layoutPos = positionMap[f.id] ?? ATLAS_VIEWS.domains.positions[f.id];
     return {
       id: f.id,
       type: "formula",
@@ -114,20 +126,19 @@ function createAtlasNodesForMode(mode: AtlasLayoutMode): Node[] {
     };
   });
 
-  if (mode === "co-occurrence") {
-    return formulaNodes;
-  }
-
-  return [...createContinentNodes(), ...formulaNodes];
+  return [...createGroupLabelNodes(mode), ...formulaNodes];
 }
 
-const INITIAL_ATLAS_NODES: Node[] = createAtlasNodesForMode("domains");
+const INITIAL_ATLAS_NODES: Node[] = createNodesForView("domains");
 
 function AtlasWorkspace() {
   const { setCenter, getNode, fitView } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [layoutMode, setLayoutMode] = useState<AtlasLayoutMode>("domains");
+  const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
+  const [showLayoutInfo, setShowLayoutInfo] = useState(false);
+  const layoutMenuRef = useRef<HTMLDivElement | null>(null);
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
   const [mobileDomainFilter, setMobileDomainFilter] = useState<DomainId | "all">(
     "all"
@@ -214,6 +225,7 @@ function AtlasWorkspace() {
         setSearchOpen((prev) => !prev);
       } else if (e.key === "Escape") {
         setSearchOpen(false);
+        setLayoutMenuOpen(false);
         setFocusedId(null);
         setAiHighlightedIds([]);
       }
@@ -221,6 +233,20 @@ function AtlasWorkspace() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!layoutMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        layoutMenuRef.current &&
+        !layoutMenuRef.current.contains(e.target as globalThis.Node)
+      ) {
+        setLayoutMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [layoutMenuOpen]);
 
   const handleTogglePick = useCallback((formulaId: string) => {
     setSelectedIds((prev) =>
@@ -268,21 +294,17 @@ function AtlasWorkspace() {
   );
 
   const getLayoutFallbackPosition = useCallback(
-    (id: string) =>
-      layoutMode === "co-occurrence"
-        ? CO_OCCURRENCE_LAYOUT.positions[id]
-        : ATLAS_LAYOUT.positions[id],
+    (id: string) => ATLAS_VIEWS[layoutMode].positions[id],
     [layoutMode]
   );
 
   const handleSwitchLayoutMode = useCallback(
     (nextMode: AtlasLayoutMode) => {
+      setLayoutMenuOpen(false);
       if (nextMode === layoutMode) return;
       setLayoutMode(nextMode);
-      const posMap =
-        nextMode === "co-occurrence"
-          ? CO_OCCURRENCE_LAYOUT.positions
-          : ATLAS_LAYOUT.positions;
+      setShowLayoutInfo(true);
+      const posMap = ATLAS_VIEWS[nextMode].positions;
 
       setNodes((prev) => {
         const formulaOnly = prev
@@ -293,9 +315,7 @@ function AtlasWorkspace() {
               ? { ...n, position: { x: target.x, y: target.y } }
               : n;
           });
-        return nextMode === "domains"
-          ? [...createContinentNodes(), ...formulaOnly]
-          : formulaOnly;
+        return [...createGroupLabelNodes(nextMode), ...formulaOnly];
       });
 
       if (typeof window !== "undefined" && window.innerWidth < 768) {
@@ -388,31 +408,8 @@ function AtlasWorkspace() {
       return result;
     }
 
-    if (layoutMode === "co-occurrence" && aiHighlightedIds.length === 0) {
-      return CO_OCCURRENCE_LAYOUT.edges.map((e) => {
-        const { sourceHandle, targetHandle } = selectClosestHandles(
-          getRect(e.source),
-          getRect(e.target)
-        );
-        return {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          sourceHandle,
-          targetHandle,
-          animated: false,
-          style: {
-            stroke: "#111111",
-            strokeWidth: e.mutual ? 1.8 : 1.2,
-            opacity: e.mutual ? 0.24 : 0.12,
-            ...(e.mutual ? {} : { strokeDasharray: "5 5" }),
-          },
-        };
-      });
-    }
-
     return [];
-  }, [focusedId, aiHighlightedIds, nodes, layoutMode, getLayoutFallbackPosition]);
+  }, [focusedId, aiHighlightedIds, nodes, getLayoutFallbackPosition]);
 
   const jumpToFormula = (formulaId: string) => {
     const liveNode = getNode(formulaId);
@@ -735,8 +732,11 @@ function AtlasWorkspace() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#ECECEB] text-[#111111]">
       {/* Top Monochrome Editorial Bar */}
-      <header className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 sm:px-3 py-1.5 shadow-sm">
+      <header className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <div
+          ref={layoutMenuRef}
+          className="pointer-events-auto relative flex items-center gap-1 sm:gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 sm:px-3 py-1.5 shadow-sm"
+        >
           <span className="font-semibold text-[16px] px-1 whitespace-nowrap">
             Atlas fizyki
           </span>
@@ -755,43 +755,81 @@ function AtlasWorkspace() {
 
           <span className="text-[#DCDCD9] hidden sm:inline">|</span>
 
-          {/* Atlas Layout Toggle: Domains vs Co-occurrence Constellation */}
-          <div
-            role="group"
-            aria-label="Układ mapy"
-            className="flex items-center gap-0.5 rounded-xl bg-[#F4F4F2] p-0.5"
-          >
+          {/* Atlas Layout Switcher Dropdown + Info Toggle */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => handleSwitchLayoutMode("domains")}
-              className={[
-                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
-                layoutMode === "domains"
-                  ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
-                  : "text-[#666664] hover:text-[#111111]",
-              ].join(" ")}
-              title="Pokaż wzory pogrupowane działami fizyki"
-              aria-pressed={layoutMode === "domains"}
+              onClick={() => setLayoutMenuOpen((o) => !o)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-2.5 py-1.5 text-[16px] text-[#111111] hover:bg-[#ECECEB] transition-colors cursor-pointer"
+              title="Zmień sposób grupowania wzorów na mapie"
+              aria-expanded={layoutMenuOpen}
+              aria-haspopup="menu"
             >
-              <LayoutGrid className="size-4" />
-              <span className="hidden md:inline">Działy</span>
+              {getLayoutModeIcon(layoutMode)}
+              <span className="font-semibold whitespace-nowrap">
+                {ATLAS_VIEWS[layoutMode].label}
+              </span>
+              <ChevronDown className="size-4 text-[#666664]" />
             </button>
+
             <button
               type="button"
-              onClick={() => handleSwitchLayoutMode("co-occurrence")}
+              onClick={() => setShowLayoutInfo((s) => !s)}
               className={[
-                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[16px] cursor-pointer transition-colors",
-                layoutMode === "co-occurrence"
-                  ? "bg-[#111111] font-semibold text-[#FFFFFF] shadow-xs"
-                  : "text-[#666664] hover:text-[#111111]",
+                "inline-flex size-8 items-center justify-center rounded-xl transition-colors cursor-pointer",
+                showLayoutInfo
+                  ? "bg-[#111111] text-[#FFFFFF]"
+                  : "text-[#666664] hover:bg-[#F4F4F2] hover:text-[#111111]",
               ].join(" ")}
-              title="Pokaż wzory pogrupowane po częstości wspólnego użycia"
-              aria-pressed={layoutMode === "co-occurrence"}
+              title="Jak pogrupowane są wzory w tym widoku?"
+              aria-label="Informacje o podziale mapy"
+              aria-pressed={showLayoutInfo}
             >
-              <Network className="size-4" />
-              <span className="hidden md:inline">Powiązania</span>
+              <Info className="size-4" />
             </button>
           </div>
+
+          {layoutMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Wybierz układ mapy"
+              className="absolute top-[calc(100%+8px)] left-0 w-[350px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-2 shadow-xl space-y-1 z-40"
+            >
+              {ATLAS_VIEW_LIST.map((view) => {
+                const active = view.mode === layoutMode;
+                return (
+                  <button
+                    key={view.mode}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => handleSwitchLayoutMode(view.mode)}
+                    className={[
+                      "w-full rounded-xl px-3.5 py-2.5 text-left flex items-start gap-3 transition-colors cursor-pointer",
+                      active
+                        ? "bg-[#111111] text-[#FFFFFF]"
+                        : "bg-[#FFFFFF] text-[#111111] hover:bg-[#F7F7F5]",
+                    ].join(" ")}
+                  >
+                    <span className="mt-0.5">{getLayoutModeIcon(view.mode)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-[16px]">
+                        {view.label}
+                      </span>
+                      <span
+                        className={[
+                          "block text-[16px] leading-snug",
+                          active ? "text-[#FFFFFF]/80" : "text-[#666664]",
+                        ].join(" ")}
+                      >
+                        {view.shortDescription}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Mobile Canvas / List switch */}
           <Button
@@ -903,6 +941,28 @@ function AtlasWorkspace() {
           </div>
         </div>
       </header>
+
+      {/* Quiet Info Box explaining active map grouping */}
+      {showLayoutInfo && !layoutMenuOpen && (
+        <div className="absolute top-[68px] left-3 z-20 max-w-md rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-4 py-3 shadow-sm text-[16px] text-[#111111] flex items-start gap-3">
+          <Info className="size-4 shrink-0 mt-1 text-[#666664]" />
+          <span className="leading-relaxed">
+            <span className="font-semibold">
+              {ATLAS_VIEWS[layoutMode].label}
+            </span>{" "}
+            — {ATLAS_VIEWS[layoutMode].infoText}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowLayoutInfo(false)}
+            className="shrink-0 mt-0.5 text-[#666664] hover:text-[#111111] cursor-pointer"
+            title="Ukryj opis podziału"
+            aria-label="Ukryj opis podziału"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
 
       {/* Error Toast */}
       {errorToast && (
@@ -1203,6 +1263,7 @@ function AtlasWorkspace() {
               onPaneClick={() => {
                 setFocusedId(null);
                 setAiHighlightedIds([]);
+                setLayoutMenuOpen(false);
               }}
               fitView
               fitViewOptions={{ padding: 0.08 }}
@@ -1266,7 +1327,7 @@ function AtlasWorkspace() {
             <ScrollArea className="h-[340px] pr-2">
               <div className="space-y-2.5">
                 {filteredSearchFormulas.map((f) => {
-                  const pos = ATLAS_LAYOUT.positions[f.id];
+                  const pos = ATLAS_VIEWS.domains.positions[f.id];
                   const grad = getFormulaGradient(
                     f.domainId,
                     f.id,
