@@ -438,6 +438,7 @@ function FormulaCardBodyInner({
                           <>
                             <input
                               type="number"
+                              inputMode="decimal"
                               step="any"
                               value={Number(displayVal.toPrecision(4))}
                               onChange={(e) => {

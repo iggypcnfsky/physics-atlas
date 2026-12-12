@@ -323,16 +323,16 @@ export function AtlasAiChat({
 
   if (!open) {
     return (
-      <div className="fixed bottom-4 right-4 z-30">
+      <div className="fixed right-3.5 bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] md:bottom-4 md:right-4 z-30">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-2xl border border-[#111111] bg-[#111111] px-4 py-2.5 text-ui font-semibold text-[#FFFFFF] shadow-lg hover:bg-[#111111]/90 transition-colors cursor-pointer"
+          className="inline-flex size-[44px] md:size-auto items-center justify-center gap-2 rounded-full md:rounded-2xl border border-[#111111] bg-[#111111] p-0 md:px-4 md:py-2.5 text-ui font-semibold text-[#FFFFFF] shadow-lg hover:bg-[#111111]/90 transition-colors cursor-pointer touch-manipulation"
           aria-label="Otwórz czat z asystentem AI"
           title="Porozmawiaj z AI, wklej własne zadanie lub poproś o wskazanie wzorów"
         >
           <MessageSquare className="size-4" />
-          <span>Asystent AI</span>
+          <span className="hidden md:inline">Asystent AI</span>
         </button>
       </div>
     );
@@ -341,7 +341,7 @@ export function AtlasAiChat({
   return (
     <section
       aria-label="Czat z asystentem fizyki"
-      className="fixed bottom-4 right-4 z-30 flex h-[min(640px,calc(100vh-6.5rem))] w-[calc(100vw-2rem)] sm:w-[460px] flex-col overflow-hidden rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] shadow-xl"
+      className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] left-3 right-3 md:left-auto md:bottom-4 md:right-4 z-50 flex h-[min(640px,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-28px))] md:h-[min(640px,calc(100vh-6.5rem))] md:w-[460px] flex-col overflow-hidden rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] text-[#111111] shadow-xl"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-6 py-4 shrink-0">

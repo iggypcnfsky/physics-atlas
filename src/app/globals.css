@@ -78,6 +78,9 @@
 
   html,
   body {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
     color-scheme: light;
     overscroll-behavior: none;
     font-family: var(--font-geist-serif), Georgia, serif;
@@ -124,6 +127,13 @@
     width: 4px;
     height: 4px;
     background: transparent;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form controls without altering mobile UI labels */
+  input:not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
   }
 }
 

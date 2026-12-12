@@ -24,6 +24,7 @@ import {
   sanitizeDiagramSpec,
 } from "@/lib/diagram-spec";
 import { pickCatalogProblem } from "@/lib/catalog";
+import { isEditableElement } from "@/lib/use-ios-viewport-lock";
 import { RECOMMENDED_MODELS } from "@/lib/openrouter";
 import {
   loadLocalDiagram,
@@ -1262,5 +1263,28 @@ describe("Public Catalog & DeepSeek-Only Settings", () => {
         (globalThis as { window?: unknown }).window = prevWindow;
       }
     }
+  });
+
+  it("identifies editable DOM elements accurately for iOS viewport lock", () => {
+    const mockEl = (
+      tagName: string,
+      attrs: Record<string, string | null> = {}
+    ) =>
+      ({
+        tagName,
+        getAttribute: (name: string) => attrs[name] ?? null,
+      }) as unknown as Element;
+
+    expect(isEditableElement(null)).toBe(false);
+    expect(isEditableElement(mockEl("DIV"))).toBe(false);
+    expect(isEditableElement(mockEl("TEXTAREA"))).toBe(true);
+    expect(isEditableElement(mockEl("SELECT"))).toBe(true);
+    expect(isEditableElement(mockEl("INPUT", { type: "number" }))).toBe(true);
+    expect(isEditableElement(mockEl("INPUT", { type: "text" }))).toBe(true);
+    expect(isEditableElement(mockEl("INPUT", { type: "range" }))).toBe(false);
+    expect(isEditableElement(mockEl("INPUT", { type: "checkbox" }))).toBe(false);
+    expect(isEditableElement(mockEl("DIV", { contenteditable: "true" }))).toBe(
+      true
+    );
   });
 });

@@ -66,6 +66,7 @@ import {
   type LocalHistoryEntry,
   type LocalSettings,
 } from "@/lib/storage";
+import { useIosViewportLock } from "@/lib/use-ios-viewport-lock";
 import type {
   DomainId,
   GeneratedProblem,
@@ -136,13 +137,15 @@ function createNodesForView(mode: AtlasLayoutMode): Node[] {
 const INITIAL_ATLAS_NODES: Node[] = createNodesForView("domains");
 
 function AtlasWorkspace() {
+  useIosViewportLock();
   const { setCenter, getNode, fitView } = useReactFlow();
 
   const [screen, setScreen] = useState<AppScreen>("atlas");
   const [layoutMode, setLayoutMode] = useState<AtlasLayoutMode>("domains");
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
   const [showLayoutInfo, setShowLayoutInfo] = useState(false);
-  const layoutMenuRef = useRef<HTMLDivElement | null>(null);
+  const desktopLayoutMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileLayoutMenuRef = useRef<HTMLDivElement | null>(null);
   const [mobileView, setMobileView] = useState<"canvas" | "list">("canvas");
   const [mobileDomainFilter, setMobileDomainFilter] = useState<DomainId | "all">(
     "all"
@@ -241,10 +244,10 @@ function AtlasWorkspace() {
   useEffect(() => {
     if (!layoutMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (
-        layoutMenuRef.current &&
-        !layoutMenuRef.current.contains(e.target as globalThis.Node)
-      ) {
+      const target = e.target as globalThis.Node;
+      const inDesktop = desktopLayoutMenuRef.current?.contains(target);
+      const inMobile = mobileLayoutMenuRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
         setLayoutMenuOpen(false);
       }
     };
@@ -766,7 +769,7 @@ function AtlasWorkspace() {
 
   if (screen === "modeling" && activeProblem) {
     return (
-      <div className="h-screen w-screen overflow-hidden flex flex-col">
+      <div className="fixed inset-0 h-dvh w-full overflow-hidden flex flex-col">
         <ModelingLab
           key={`${activeProblem.id}-${modelingAutoSolve ? "solved" : "work"}`}
           problem={activeProblem}
@@ -819,294 +822,222 @@ function AtlasWorkspace() {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#ECECEB] text-[#111111]">
-      {/* Top Monochrome Editorial Bar */}
-      <header className="absolute top-2 left-2 right-2 md:top-3 md:left-3 md:right-3 z-30 flex flex-col md:flex-row md:items-start md:justify-between gap-1.5 md:gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center justify-between gap-1 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-2 py-1 shadow-sm md:pointer-events-none md:contents">
-          <div
-            ref={layoutMenuRef}
-            className="relative flex items-center gap-0.5 md:gap-2 md:pointer-events-auto md:rounded-2xl md:border md:border-[#DCDCD9] md:bg-[#FFFFFF] md:px-3 md:py-1.5 md:shadow-sm"
+    <div className="fixed inset-0 h-dvh w-full overflow-hidden bg-[#ECECEB] text-[#111111]">
+      {/* Top Monochrome Editorial Bar (desktop only; mobile uses fixed bottom circular dock) */}
+      <header className="hidden md:flex absolute top-3 left-3 right-3 z-30 flex-row items-start justify-between gap-2 pointer-events-none">
+        <div
+          ref={desktopLayoutMenuRef}
+          className="pointer-events-auto relative flex items-center gap-2 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm"
+        >
+          <span className="font-semibold text-ui px-1 whitespace-nowrap">
+            Atlas fizyki
+          </span>
+          <span className="text-[#DCDCD9]">|</span>
+
+          <Button
+            variant="ghost"
+            onClick={() => setSearchOpen(true)}
+            className="h-9 w-auto px-2.5 opacity-30 hover:opacity-80 transition-opacity"
+            title="Szukaj wzoru (⌘K)"
+            aria-label="Szukaj wzoru"
           >
-            <span className="font-semibold text-ui px-1 whitespace-nowrap">
-              <span className="sm:hidden">Atlas</span>
-              <span className="hidden sm:inline">Atlas fizyki</span>
-            </span>
-            <span className="text-[#DCDCD9] hidden md:inline">|</span>
+            <Search className="size-4" />
+            <span>Szukaj wzoru (⌘K)</span>
+          </Button>
 
-            <Button
-              variant="ghost"
-              onClick={() => setSearchOpen(true)}
-              className="size-8 md:h-9 md:w-auto px-0 md:px-2.5 opacity-55 md:opacity-30 hover:opacity-80 transition-opacity"
-              title="Szukaj wzoru (⌘K)"
-              aria-label="Szukaj wzoru"
+          <span className="text-[#DCDCD9]">|</span>
+
+          {/* Atlas Layout Switcher Dropdown + Info Toggle */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setLayoutMenuOpen((o) => !o)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-2.5 py-1.5 text-ui text-[#111111] hover:bg-[#ECECEB] transition-colors cursor-pointer"
+              title="Zmień sposób grupowania wzorów na mapie"
+              aria-expanded={layoutMenuOpen}
+              aria-haspopup="menu"
             >
-              <Search className="size-4" />
-              <span className="hidden md:inline">Szukaj wzoru (⌘K)</span>
-            </Button>
+              {getLayoutModeIcon(layoutMode)}
+              <span className="font-semibold whitespace-nowrap">
+                {ATLAS_VIEWS[layoutMode].label}
+              </span>
+              <ChevronDown className="size-4 text-[#666664]" />
+            </button>
 
-            <span className="text-[#DCDCD9] hidden md:inline">|</span>
-
-            {/* Atlas Layout Switcher Dropdown + Info Toggle */}
-            <div
+            <button
+              type="button"
+              onClick={() => setShowLayoutInfo((s) => !s)}
               className={[
-                "items-center gap-1",
-                mobileView === "list" ? "hidden md:flex" : "flex",
+                "inline-flex size-8 items-center justify-center rounded-xl transition-colors cursor-pointer",
+                showLayoutInfo
+                  ? "bg-[#111111] text-[#FFFFFF]"
+                  : "text-[#666664] hover:bg-[#F4F4F2] hover:text-[#111111]",
               ].join(" ")}
+              title="Jak pogrupowane są wzory w tym widoku?"
+              aria-label="Informacje o podziale mapy"
+              aria-pressed={showLayoutInfo}
             >
-              <button
-                type="button"
-                onClick={() => setLayoutMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-1.5 rounded-lg md:rounded-xl border border-[#DCDCD9] bg-[#F7F7F5] px-1.5 py-1 md:px-2.5 md:py-1.5 text-ui text-[#111111] hover:bg-[#ECECEB] transition-colors cursor-pointer"
-                title="Zmień sposób grupowania wzorów na mapie"
-                aria-expanded={layoutMenuOpen}
-                aria-haspopup="menu"
-              >
-                {getLayoutModeIcon(layoutMode)}
-                <span className="hidden sm:inline font-semibold whitespace-nowrap">
-                  {ATLAS_VIEWS[layoutMode].label}
-                </span>
-                <ChevronDown className="size-3.5 md:size-4 text-[#666664]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowLayoutInfo((s) => !s)}
-                className={[
-                  "hidden md:inline-flex size-8 items-center justify-center rounded-xl transition-colors cursor-pointer",
-                  showLayoutInfo
-                    ? "bg-[#111111] text-[#FFFFFF]"
-                    : "text-[#666664] hover:bg-[#F4F4F2] hover:text-[#111111]",
-                ].join(" ")}
-                title="Jak pogrupowane są wzory w tym widoku?"
-                aria-label="Informacje o podziale mapy"
-                aria-pressed={showLayoutInfo}
-              >
-                <Info className="size-4" />
-              </button>
-            </div>
-
-            {layoutMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Wybierz układ mapy"
-                className="absolute top-[calc(100%+8px)] left-0 w-[min(320px,calc(100vw-1rem))] md:w-[350px] rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-2 shadow-xl space-y-1 z-40"
-              >
-                {ATLAS_VIEW_LIST.map((view) => {
-                  const active = view.mode === layoutMode;
-                  return (
-                    <button
-                      key={view.mode}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      onClick={() => handleSwitchLayoutMode(view.mode)}
-                      className={[
-                        "w-full rounded-xl px-3 py-2 md:px-3.5 md:py-2.5 text-left flex items-start gap-3 transition-colors cursor-pointer",
-                        active
-                          ? "bg-[#111111] text-[#FFFFFF]"
-                          : "bg-[#FFFFFF] text-[#111111] hover:bg-[#F7F7F5]",
-                      ].join(" ")}
-                    >
-                      <span className="mt-0.5">{getLayoutModeIcon(view.mode)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-semibold text-ui">
-                          {view.label}
-                        </span>
-                        <span
-                          className={[
-                            "block text-ui leading-snug",
-                            active ? "text-[#FFFFFF]/80" : "text-[#666664]",
-                          ].join(" ")}
-                        >
-                          {view.shortDescription}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-                <div className="md:hidden border-t border-[#DCDCD9] mt-1.5 pt-2 px-2 pb-1 text-ui text-[#666664] leading-snug">
-                  <span className="font-semibold text-[#111111]">
-                    {ATLAS_VIEWS[layoutMode].label}:
-                  </span>{" "}
-                  {ATLAS_VIEWS[layoutMode].infoText}
-                </div>
-              </div>
-            )}
-
-            {/* Mobile Canvas / List switch */}
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() =>
-                setMobileView((v) => (v === "canvas" ? "list" : "canvas"))
-              }
-              className="md:hidden shrink-0 size-8 rounded-lg"
-              title={mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"}
-              aria-label={mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"}
-            >
-              {mobileView === "canvas" ? (
-                <List className="size-4" />
-              ) : (
-                <LayoutGrid className="size-4" />
-              )}
-            </Button>
+              <Info className="size-4" />
+            </button>
           </div>
 
-          {/* Right Controls: Desktop Selection Pill + Game/Random/History/Settings */}
-          <div className="flex items-center gap-1 md:gap-2 md:pointer-events-auto md:ml-auto shrink-0">
-            {!activeProblem && selectedIds.length > 0 && (
-              <div className="hidden md:flex items-center gap-1.5 rounded-2xl border border-[#C5C5BF] bg-[#DFDFDC] px-2.5 py-1.5 text-[#111111] shadow-sm">
-                <span className="px-1.5 text-ui whitespace-nowrap">
-                  Wybrano:{" "}
-                  <span className="font-semibold">{selectedIds.length}</span>
-                </span>
-                {hasAiAccess && (
-                  <Button
-                    onClick={() => handleGenerateProblem("forward")}
-                    disabled={generating}
-                    className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-3"
+          {layoutMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Wybierz układ mapy"
+              className="absolute top-[calc(100%+8px)] left-0 w-[350px] rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-2 shadow-xl space-y-1 z-40"
+            >
+              {ATLAS_VIEW_LIST.map((view) => {
+                const active = view.mode === layoutMode;
+                return (
+                  <button
+                    key={view.mode}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => handleSwitchLayoutMode(view.mode)}
+                    className={[
+                      "w-full rounded-xl px-3.5 py-2.5 text-left flex items-start gap-3 transition-colors cursor-pointer",
+                      active
+                        ? "bg-[#111111] text-[#FFFFFF]"
+                        : "bg-[#FFFFFF] text-[#111111] hover:bg-[#F7F7F5]",
+                    ].join(" ")}
                   >
-                    {generatingMode === "forward" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="size-4" />
-                    )}
-                    <span>
-                      {generatingMode === "forward"
-                        ? "Generuję..."
-                        : `Zadanie (${selectedIds.length})`}
+                    <span className="mt-0.5">{getLayoutModeIcon(view.mode)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-ui">
+                        {view.label}
+                      </span>
+                      <span
+                        className={[
+                          "block text-ui leading-snug",
+                          active ? "text-[#FFFFFF]/80" : "text-[#666664]",
+                        ].join(" ")}
+                      >
+                        {view.shortDescription}
+                      </span>
                     </span>
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setSelectedIds([]);
-                    setFocusedId(null);
-                  }}
-                  className="px-2 text-[#111111] hover:bg-[#111111]/10"
-                  aria-label="Wyczyść zaznaczenie"
-                  title="Wyczyść zaznaczenie"
-                >
-                  <span>Wyczyść</span>
-                </Button>
-              </div>
-            )}
-
-            <div className="flex shrink-0 items-center gap-1 md:gap-1.5 md:rounded-2xl md:border md:border-[#DCDCD9] md:bg-[#FFFFFF] md:px-2.5 md:py-1.5 md:shadow-sm">
-              {hasAiAccess && (
-                <Button
-                  size="icon"
-                  onClick={() => handleGenerateProblem("reverse")}
-                  disabled={generating}
-                  className="size-8 md:size-9 rounded-lg md:rounded-xl bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
-                  title="Generuj nowe zadanie"
-                  aria-label="Generuj nowe zadanie"
-                >
-                  {generatingMode === "reverse" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Gamepad2 className="size-4" />
-                  )}
-                </Button>
-              )}
-
-              <Button
-                size="icon"
-                onClick={() =>
-                  hasAiAccess
-                    ? void handleGenerateProblem("random")
-                    : void handleOpenRandomCatalogProblem()
-                }
-                disabled={generating}
-                className="size-8 md:size-9 rounded-lg md:rounded-xl bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
-                title={
-                  hasAiAccess
-                    ? "Losowe zadanie AI (trafia do katalogu)"
-                    : "Losowe zadanie z publicznego katalogu"
-                }
-                aria-label={
-                  hasAiAccess
-                    ? "Losowe zadanie AI (trafia do katalogu)"
-                    : "Losowe zadanie z publicznego katalogu"
-                }
-              >
-                {generatingMode === "random" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Dices className="size-4" />
-                )}
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setHistoryOpen(true)}
-                className="size-8 md:size-9 rounded-lg md:rounded-xl"
-                title="Historia i katalog zadań"
-                aria-label="Historia i katalog zadań"
-              >
-                <History className="size-4" />
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSettingsOpen(true)}
-                className="size-8 md:size-9 rounded-lg md:rounded-xl"
-                title="Ustawienia OpenRouter i status bazy"
-                aria-label="Ustawienia OpenRouter i status bazy"
-              >
-                <Settings className="size-4" />
-              </Button>
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Mobile-only compact selection pill directly beneath the single-row bar */}
-        {!activeProblem && selectedIds.length > 0 && (
-          <div className="md:hidden pointer-events-auto self-end flex items-center gap-1.5 rounded-xl border border-[#C5C5BF] bg-[#DFDFDC] px-2 py-1 text-[#111111] shadow-sm">
-            {hasAiAccess ? (
-              <Button
-                onClick={() => handleGenerateProblem("forward")}
-                disabled={generating}
-                className="h-7 bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-2.5 text-ui"
-              >
-                {generatingMode === "forward" ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="size-3.5" />
-                )}
-                <span>
-                  {generatingMode === "forward"
-                    ? "Generuję..."
-                    : `Zadanie (${selectedIds.length})`}
-                </span>
-              </Button>
-            ) : (
-              <span className="px-1.5 text-ui font-semibold">
-                Wybrano: {selectedIds.length}
+        {/* Right Controls: Desktop Selection Pill + Game/Random/History/Settings */}
+        <div className="flex items-center gap-2 pointer-events-auto ml-auto shrink-0">
+          {!activeProblem && selectedIds.length > 0 && (
+            <div className="flex items-center gap-1.5 rounded-2xl border border-[#C5C5BF] bg-[#DFDFDC] px-2.5 py-1.5 text-[#111111] shadow-sm">
+              <span className="px-1.5 text-ui whitespace-nowrap">
+                Wybrano:{" "}
+                <span className="font-semibold">{selectedIds.length}</span>
               </span>
+              {hasAiAccess && (
+                <Button
+                  onClick={() => handleGenerateProblem("forward")}
+                  disabled={generating}
+                  className="bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-3"
+                >
+                  {generatingMode === "forward" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-4" />
+                  )}
+                  <span>
+                    {generatingMode === "forward"
+                      ? "Generuję..."
+                      : `Zadanie (${selectedIds.length})`}
+                  </span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setSelectedIds([]);
+                  setFocusedId(null);
+                }}
+                className="px-2 text-[#111111] hover:bg-[#111111]/10"
+                aria-label="Wyczyść zaznaczenie"
+                title="Wyczyść zaznaczenie"
+              >
+                <span>Wyczyść</span>
+              </Button>
+            </div>
+          )}
+
+          <div className="flex shrink-0 items-center gap-1.5 rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1.5 shadow-sm">
+            {hasAiAccess && (
+              <Button
+                size="icon"
+                onClick={() => handleGenerateProblem("reverse")}
+                disabled={generating}
+                className="size-9 rounded-xl bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85"
+                title="Generuj nowe zadanie"
+                aria-label="Generuj nowe zadanie"
+              >
+                {generatingMode === "reverse" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Gamepad2 className="size-4" />
+                )}
+              </Button>
             )}
+
+            <Button
+              size="icon"
+              onClick={() =>
+                hasAiAccess
+                  ? void handleGenerateProblem("random")
+                  : void handleOpenRandomCatalogProblem()
+              }
+              disabled={generating}
+              className="size-9 rounded-xl bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
+              title={
+                hasAiAccess
+                  ? "Losowe zadanie AI (trafia do katalogu)"
+                  : "Losowe zadanie z publicznego katalogu"
+              }
+              aria-label={
+                hasAiAccess
+                  ? "Losowe zadanie AI (trafia do katalogu)"
+                  : "Losowe zadanie z publicznego katalogu"
+              }
+            >
+              {generatingMode === "random" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Dices className="size-4" />
+              )}
+            </Button>
+
             <Button
               variant="ghost"
-              onClick={() => {
-                setSelectedIds([]);
-                setFocusedId(null);
-              }}
-              className="h-7 px-1.5 text-[#111111] hover:bg-[#111111]/10"
-              aria-label="Wyczyść zaznaczenie"
-              title="Wyczyść zaznaczenie"
+              size="icon"
+              onClick={() => setHistoryOpen(true)}
+              className="size-9 rounded-xl"
+              title="Historia i katalog zadań"
+              aria-label="Historia i katalog zadań"
             >
-              <X className="size-4" />
+              <History className="size-4" />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setSettingsOpen(true)}
+              className="size-9 rounded-xl"
+              title="Ustawienia OpenRouter i status bazy"
+              aria-label="Ustawienia OpenRouter i status bazy"
+            >
+              <Settings className="size-4" />
             </Button>
           </div>
-        )}
+        </div>
       </header>
 
       {/* Quiet Info Box explaining active map grouping */}
       {showLayoutInfo && !layoutMenuOpen && (
-        <div className="absolute top-[68px] left-3 z-20 max-w-md rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-4 py-3 shadow-sm text-ui text-[#111111] flex items-start gap-3">
+        <div className="hidden md:flex absolute top-[68px] left-3 z-20 max-w-md rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] px-4 py-3 shadow-sm text-ui text-[#111111] items-start gap-3">
           <Info className="size-4 shrink-0 mt-1 text-[#666664]" />
           <span className="leading-relaxed">
             <span className="font-semibold">
@@ -1128,7 +1059,7 @@ function AtlasWorkspace() {
 
       {/* Error Toast */}
       {errorToast && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-ui">
+        <div className="absolute top-[calc(env(safe-area-inset-top,0px)+12px)] md:top-20 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-ui">
           <span>{errorToast}</span>
           <button
             type="button"
@@ -1142,7 +1073,7 @@ function AtlasWorkspace() {
 
       {/* Floating Game Mode Stage 1 Card */}
       {stage1CardOpen && activeProblem && (
-        <aside className="absolute top-14 sm:top-20 right-2 sm:right-3 z-30 w-[calc(100%-1rem)] sm:w-[390px] max-h-[calc(100vh-6rem)] sm:max-h-[calc(100vh-11rem)] flex flex-col rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] shadow-lg">
+        <aside className="absolute top-[calc(env(safe-area-inset-top,0px)+10px)] md:top-20 right-2 md:right-3 z-30 w-[calc(100%-1rem)] sm:w-[390px] max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-96px)] md:max-h-[calc(100vh-11rem)] flex flex-col rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] shadow-lg">
           <div className="flex items-center justify-between gap-2 border-b border-[#DCDCD9] px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
               <Gamepad2 className="size-4 shrink-0" />
@@ -1334,7 +1265,10 @@ function AtlasWorkspace() {
 
       {/* Main Desktop/Mobile Canvas OR Mobile List Fallback */}
       {mobileView === "list" ? (
-        <div className="md:hidden h-full pt-14 pb-20 px-3 overflow-y-auto overscroll-contain bg-transparent space-y-4">
+        <div className="md:hidden h-full pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-[calc(env(safe-area-inset-bottom,0px)+96px)] px-3 overflow-y-auto overscroll-contain bg-transparent space-y-4">
+          <div className="px-1 font-semibold text-ui text-[#111111]">
+            Atlas fizyki
+          </div>
           {/* Horizontal domain filter pills on mobile */}
           <div className="flex items-center gap-1.5 overflow-x-auto bg-transparent pb-1 -mx-3 px-3">
             <button
@@ -1406,6 +1340,16 @@ function AtlasWorkspace() {
               </section>
             );
           })}
+          <div className="pt-2 pb-1 text-center">
+            <a
+              href="https://iggy.love"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-ui text-[#111111]/45 hover:text-[#111111]/85 transition-colors underline-offset-4 hover:underline"
+            >
+              designed by Iggy Love
+            </a>
+          </div>
         </div>
       ) : (
         <div className="h-full w-full">
@@ -1424,6 +1368,7 @@ function AtlasWorkspace() {
                 }
               }}
               onPaneClick={() => {
+                (document.activeElement as HTMLElement | null)?.blur?.();
                 setFocusedId(null);
                 setAiHighlightedIds([]);
                 setLayoutMenuOpen(false);
@@ -1565,7 +1510,7 @@ function AtlasWorkspace() {
       />
 
       {aiHighlightedIds.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3.5 py-1.5 shadow-sm text-ui text-[#111111]">
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] md:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] px-3.5 py-1.5 shadow-sm text-ui text-[#111111]">
           <span>
             Podświetlone:{" "}
             <span className="font-semibold">{aiHighlightedIds.length}</span>
@@ -1581,6 +1526,219 @@ function AtlasWorkspace() {
           </button>
         </div>
       )}
+
+      {/* Mobile-only Selection Pill above the bottom circular dock */}
+      {!activeProblem && selectedIds.length > 0 && (
+        <div className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-full border border-[#C5C5BF] bg-[#DFDFDC] px-2.5 py-1.5 text-[#111111] shadow-md whitespace-nowrap">
+          {hasAiAccess ? (
+            <Button
+              onClick={() => handleGenerateProblem("forward")}
+              disabled={generating}
+              className="h-8 rounded-full bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 gap-1.5 px-3 text-ui"
+            >
+              {generatingMode === "forward" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Sparkles className="size-4" />
+              )}
+              <span>
+                {generatingMode === "forward"
+                  ? "Generuję..."
+                  : `Zadanie (${selectedIds.length})`}
+              </span>
+            </Button>
+          ) : (
+            <span className="px-2 text-ui font-semibold">
+              Wybrano: {selectedIds.length}
+            </span>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              setSelectedIds([]);
+              setFocusedId(null);
+            }}
+            className="size-8 rounded-full text-[#111111] hover:bg-[#111111]/10"
+            aria-label="Wyczyść zaznaczenie"
+            title="Wyczyść zaznaczenie"
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      )}
+
+      {/* Fixed Non-Scrollable Mobile Circular Dock */}
+      <nav
+        aria-label="Menu mobilne"
+        className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] left-1/2 -translate-x-1/2 z-40 touch-none select-none"
+      >
+        <div
+          ref={mobileLayoutMenuRef}
+          className="relative flex items-center gap-1.5 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] p-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.12)]"
+        >
+          {layoutMenuOpen && mobileView === "canvas" && (
+            <div
+              role="menu"
+              aria-label="Wybierz układ mapy"
+              className="absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 w-[min(340px,calc(100vw-1.5rem))] rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-2 shadow-xl space-y-1 z-50 touch-auto"
+            >
+              {ATLAS_VIEW_LIST.map((view) => {
+                const active = view.mode === layoutMode;
+                return (
+                  <button
+                    key={view.mode}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => handleSwitchLayoutMode(view.mode)}
+                    className={[
+                      "w-full rounded-xl px-3 py-2 text-left flex items-start gap-3 transition-colors cursor-pointer",
+                      active
+                        ? "bg-[#111111] text-[#FFFFFF]"
+                        : "bg-[#FFFFFF] text-[#111111] hover:bg-[#F7F7F5]",
+                    ].join(" ")}
+                  >
+                    <span className="mt-0.5">{getLayoutModeIcon(view.mode)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-ui">
+                        {view.label}
+                      </span>
+                      <span
+                        className={[
+                          "block text-ui leading-snug",
+                          active ? "text-[#FFFFFF]/80" : "text-[#666664]",
+                        ].join(" ")}
+                      >
+                        {view.shortDescription}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+              <div className="border-t border-[#DCDCD9] mt-1.5 pt-2 px-2 pb-1 text-ui text-[#666664] leading-snug">
+                <span className="font-semibold text-[#111111]">
+                  {ATLAS_VIEWS[layoutMode].label}:
+                </span>{" "}
+                {ATLAS_VIEWS[layoutMode].infoText}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="size-[42px] rounded-full bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB] inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title="Szukaj wzoru"
+            aria-label="Szukaj wzoru"
+          >
+            <Search className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setMobileView((v) => (v === "canvas" ? "list" : "canvas"))
+            }
+            className="size-[42px] rounded-full bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB] inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title={
+              mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"
+            }
+            aria-label={
+              mobileView === "canvas" ? "Przełącz na listę" : "Przełącz na mapę"
+            }
+          >
+            {mobileView === "canvas" ? (
+              <List className="size-4" />
+            ) : (
+              <LayoutGrid className="size-4" />
+            )}
+          </button>
+
+          {mobileView === "canvas" && (
+            <button
+              type="button"
+              onClick={() => setLayoutMenuOpen((o) => !o)}
+              className={[
+                "size-[42px] rounded-full inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation",
+                layoutMenuOpen
+                  ? "bg-[#111111] text-[#FFFFFF]"
+                  : "bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB]",
+              ].join(" ")}
+              title="Zmień sposób grupowania wzorów na mapie"
+              aria-label="Zmień układ mapy"
+              aria-expanded={layoutMenuOpen}
+              aria-haspopup="menu"
+            >
+              {getLayoutModeIcon(layoutMode)}
+            </button>
+          )}
+
+          {hasAiAccess && (
+            <button
+              type="button"
+              onClick={() => handleGenerateProblem("reverse")}
+              disabled={generating}
+              className="size-[42px] rounded-full bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85 disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+              title="Generuj nowe zadanie"
+              aria-label="Generuj nowe zadanie"
+            >
+              {generatingMode === "reverse" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Gamepad2 className="size-4" />
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              hasAiAccess
+                ? void handleGenerateProblem("random")
+                : void handleOpenRandomCatalogProblem()
+            }
+            disabled={generating}
+            className="size-[42px] rounded-full bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title={
+              hasAiAccess
+                ? "Losowe zadanie AI (trafia do katalogu)"
+                : "Losowe zadanie z publicznego katalogu"
+            }
+            aria-label={
+              hasAiAccess
+                ? "Losowe zadanie AI (trafia do katalogu)"
+                : "Losowe zadanie z publicznego katalogu"
+            }
+          >
+            {generatingMode === "random" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Dices className="size-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="size-[42px] rounded-full bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB] inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title="Historia i katalog zadań"
+            aria-label="Historia i katalog zadań"
+          >
+            <History className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="size-[42px] rounded-full bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB] inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title="Ustawienia OpenRouter i status bazy"
+            aria-label="Ustawienia OpenRouter i status bazy"
+          >
+            <Settings className="size-4" />
+          </button>
+        </div>
+      </nav>
 
       {hasAiAccess && (
         <AtlasAiChat
@@ -1602,7 +1760,7 @@ function AtlasWorkspace() {
         href="https://iggy.love"
         target="_blank"
         rel="noopener noreferrer"
-        className="fixed bottom-3.5 left-4 z-20 text-ui text-[#111111]/45 hover:text-[#111111]/85 transition-colors underline-offset-4 hover:underline"
+        className="hidden md:block fixed bottom-3.5 left-4 z-20 text-ui text-[#111111]/45 hover:text-[#111111]/85 transition-colors underline-offset-4 hover:underline"
       >
         designed by Iggy Love
       </a>

@@ -532,6 +532,7 @@ function ModelingNodeComponent({ id, data }: NodeProps<ModelingFlowNode>) {
                       <>
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="any"
                           value={Number(displayVal.toPrecision(4))}
                           onChange={(e) => {

@@ -18,6 +18,7 @@ import {
   BookOpen,
   CheckCircle2,
   Dices,
+  FileText,
   Gamepad2,
   Layers,
   Lightbulb,
@@ -921,71 +922,8 @@ export function ModelingLab({
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col md:flex-row overflow-hidden bg-[#ECECEB]">
-      {/* Mobile-only top switcher between Treść zadania & Stół modelowania */}
-      <div className="md:hidden shrink-0 flex items-center justify-between gap-2 border-b border-[#DCDCD9] bg-[#FFFFFF] px-2.5 py-1.5 z-30">
-        <Button variant="ghost" onClick={onBackToMap} className="h-8 gap-1 px-2 text-ui">
-          <ArrowLeft className="size-4" />
-          <span>Mapa</span>
-        </Button>
-        <div className="flex items-center gap-1 rounded-xl bg-[#F4F4F2] p-0.5">
-          <button
-            type="button"
-            onClick={() => setMobileTab("problem")}
-            className={[
-              "rounded-lg px-2.5 py-1 text-ui cursor-pointer",
-              mobileTab === "problem"
-                ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
-                : "text-[#666664]",
-            ].join(" ")}
-          >
-            Zadanie
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileTab("canvas")}
-            className={[
-              "rounded-lg px-2.5 py-1 text-ui cursor-pointer",
-              mobileTab === "canvas"
-                ? "bg-[#FFFFFF] font-semibold text-[#111111] shadow-xs"
-                : "text-[#666664]",
-            ].join(" ")}
-          >
-            Stół
-          </button>
-        </div>
-        {onGenerateNewProblem ? (
-          <Button
-            size="icon"
-            onClick={onGenerateNewProblem}
-            disabled={generatingNewProblem}
-            className={[
-              "size-8",
-              startEmpty || !hasAiAccess
-                ? "bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
-                : "bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85",
-            ].join(" ")}
-            title={
-              hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
-            }
-            aria-label={
-              hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
-            }
-          >
-            {generatingNewProblem ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : startEmpty || !hasAiAccess ? (
-              <Dices className="size-4" />
-            ) : (
-              <Gamepad2 className="size-4" />
-            )}
-          </Button>
-        ) : (
-          <div className="w-9 shrink-0" />
-        )}
-      </div>
-
       {generateError && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-ui">
+        <div className="absolute top-[calc(env(safe-area-inset-top,0px)+12px)] md:top-16 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] flex items-center gap-3 rounded-xl border border-[#111111] bg-[#FFFFFF] px-4 py-2.5 shadow-md text-ui">
           <span>{generateError}</span>
           {onDismissGenerateError && (
             <button
@@ -1015,7 +953,7 @@ export function ModelingLab({
           <span className="font-semibold text-ui">Stół modelowania</span>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 md:px-6 md:py-6">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pt-[calc(env(safe-area-inset-top,0px)+16px)] pb-[calc(env(safe-area-inset-bottom,0px)+96px)] px-4 md:px-6 md:py-6">
           <div className="space-y-5 md:space-y-7 pb-8 text-ui">
             {/* AI Schematic Trigger + Diagram Display right above problem statement */}
             {(diagram || hasAiAccess) && (
@@ -1458,6 +1396,7 @@ export function ModelingLab({
 
               <Input
                 type="number"
+                inputMode="decimal"
                 step="any"
                 placeholder={`Lub wpisz ręcznie (${problem.targetVariable.unit})`}
                 value={manualAnswer}
@@ -1528,7 +1467,7 @@ export function ModelingLab({
           mobileTab === "canvas" ? "block" : "hidden md:block",
         ].join(" ")}
       >
-        <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div className="hidden md:flex absolute top-3 left-3 right-3 z-10 flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="pointer-events-auto flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 rounded-xl border border-[#DCDCD9] bg-[#FFFFFF] px-3 py-1.5 shadow-sm text-ui">
               <span>
@@ -1603,7 +1542,7 @@ export function ModelingLab({
         </div>
 
         {instances.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6 pb-24 md:p-6">
             <div className="pointer-events-auto max-w-md rounded-2xl border border-[#DCDCD9] bg-[#FFFFFF] p-6 text-center shadow-sm space-y-3">
               <div className="font-semibold text-ui text-[#111111]">
                 Pusty stół modelowania
@@ -1634,6 +1573,9 @@ export function ModelingLab({
             onInit={handleInit}
             onNodesChange={onFlowNodesChange}
             onConnect={handleConnect}
+            onPaneClick={() => {
+              (document.activeElement as HTMLElement | null)?.blur?.();
+            }}
             connectionRadius={32}
             fitView
             fitViewOptions={FIT_VIEW_OPTIONS}
@@ -1655,6 +1597,129 @@ export function ModelingLab({
           </ReactFlow>
         </ModelingCanvasContext.Provider>
       </div>
+
+      {/* Mobile-only pending link status pill above bottom circular dock */}
+      {pendingSource && (
+        <div className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full border border-[#111111] bg-[#111111] px-3.5 py-1.5 shadow-md text-ui text-[#FFFFFF] whitespace-nowrap">
+          <span>Łączenie:</span>
+          {pendingSource.symbolLatex && (
+            <span className="font-semibold">
+              <Latex math={pendingSource.symbolLatex} />
+            </span>
+          )}
+          <span>→ kliknij «Wepnij»</span>
+          <button
+            type="button"
+            onClick={() => setPendingSource(null)}
+            className="ml-0.5 inline-flex size-5 items-center justify-center rounded-full hover:bg-[#FFFFFF]/20 cursor-pointer"
+            title="Anuluj łączenie"
+            aria-label="Anuluj łączenie"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Fixed Non-Scrollable Mobile Bottom Circular Dock */}
+      <nav
+        aria-label="Menu stołu modelowania"
+        className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] left-1/2 -translate-x-1/2 z-40 touch-none select-none"
+      >
+        <div className="flex items-center gap-2 rounded-full border border-[#DCDCD9] bg-[#FFFFFF] p-1.5 shadow-[0_6px_24px_rgba(17,17,17,0.12)]">
+          <button
+            type="button"
+            onClick={onBackToMap}
+            className="size-[44px] rounded-full bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB] inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title="Wróć na mapę"
+            aria-label="Wróć na mapę"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileTab("problem")}
+            aria-pressed={mobileTab === "problem"}
+            className={[
+              "size-[44px] rounded-full inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation",
+              mobileTab === "problem"
+                ? "bg-[#111111] text-[#FFFFFF]"
+                : "bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB]",
+            ].join(" ")}
+            title="Treść zadania"
+            aria-label="Treść zadania"
+          >
+            <FileText className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileTab("canvas")}
+            aria-pressed={mobileTab === "canvas"}
+            className={[
+              "relative size-[44px] rounded-full inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation",
+              mobileTab === "canvas"
+                ? "bg-[#111111] text-[#FFFFFF]"
+                : "bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB]",
+            ].join(" ")}
+            title="Stół modelowania"
+            aria-label="Stół modelowania"
+          >
+            <Layers className="size-4" />
+            {instances.length > 0 && (
+              <span
+                className={[
+                  "absolute top-1.5 right-1.5 size-2 rounded-full",
+                  mobileTab === "canvas"
+                    ? "bg-[#FFFFFF]"
+                    : "bg-[#111111]",
+                ].join(" ")}
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileTab("canvas");
+              setPickerOpen(true);
+            }}
+            className="size-[44px] rounded-full bg-[#F4F4F2] text-[#111111] hover:bg-[#ECECEB] inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation"
+            title="Dodaj wzór na stół"
+            aria-label="Dodaj wzór na stół"
+          >
+            <Plus className="size-4" />
+          </button>
+
+          {onGenerateNewProblem && (
+            <button
+              type="button"
+              onClick={onGenerateNewProblem}
+              disabled={generatingNewProblem}
+              className={[
+                "size-[44px] rounded-full inline-flex items-center justify-center cursor-pointer transition-colors touch-manipulation disabled:opacity-50",
+                startEmpty || !hasAiAccess
+                  ? "bg-[#DC2626] text-[#FFFFFF] hover:bg-[#B91C1C]"
+                  : "bg-[#111111] text-[#FFFFFF] hover:bg-[#111111]/85",
+              ].join(" ")}
+              title={
+                hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
+              }
+              aria-label={
+                hasAiAccess ? "Nowe zadanie" : "Losuj inne zadanie z katalogu"
+              }
+            >
+              {generatingNewProblem ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : startEmpty || !hasAiAccess ? (
+                <Dices className="size-4" />
+              ) : (
+                <Gamepad2 className="size-4" />
+              )}
+            </button>
+          )}
+        </div>
+      </nav>
 
       {/* Add Formula Modal */}
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
